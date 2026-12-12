@@ -1,0 +1,12 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: adsync-system
+  config:
+    import: "optional:file:.env[.properties]"
+
+logging:
+  pattern:
+    dateformat: "dd/MM/yyyy HH:mm:ss"
