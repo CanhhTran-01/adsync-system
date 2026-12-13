@@ -5,7 +5,6 @@ import com.adsync.common.error.ErrorCode;
 import com.adsync.identity.application.AccountUserDetailsService.AccountPrincipal;
 import com.adsync.identity.domain.UserAccount;
 import com.adsync.identity.domain.UserAccounts;
-
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -30,7 +29,8 @@ public class IdentityService {
     var request = UsernamePasswordAuthenticationToken.unauthenticated(email, password);
     try {
       var authentication = authenticationManager.authenticate(request);
-      return ((AccountPrincipal) Objects.requireNonNull(authentication.getPrincipal())).getCurrentUser();
+      return ((AccountPrincipal) Objects.requireNonNull(authentication.getPrincipal()))
+          .getCurrentUser();
     } catch (BadCredentialsException | AccountStatusException error) {
       throw new AppException(ErrorCode.INVALID_CREDENTIALS, error);
     }
