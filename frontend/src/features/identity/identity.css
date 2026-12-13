@@ -1,0 +1,336 @@
+.identity-layout {
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  padding: 24px;
+}
+
+.identity-card {
+  display: grid;
+  width: min(100%, 28rem);
+  gap: 24px;
+  padding: clamp(20px, 5vw, 32px);
+  border: 1px solid var(--outline);
+  border-radius: var(--radius-panel);
+  background: var(--surface-card);
+}
+
+.identity-header {
+  display: grid;
+  gap: 16px;
+}
+
+.identity-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 700 1.5rem / 1.25 var(--font-display);
+  letter-spacing: -0.25px;
+}
+
+.identity-brand-mark {
+  position: relative;
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: var(--radius-control);
+  background: var(--primary);
+  color: var(--surface-card);
+}
+
+.identity-brand-mark span {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.identity-brand-mark::before,
+.identity-brand-mark::after {
+  position: absolute;
+  width: 15px;
+  height: 15px;
+  border: 1.5px solid currentColor;
+  border-block-color: transparent;
+  border-radius: 50%;
+  content: "";
+}
+
+.identity-brand-mark::after {
+  width: 23px;
+  height: 23px;
+}
+
+.identity-header h1 {
+  font: 600 1.125rem / 1.35 var(--font-display);
+  letter-spacing: -0.15px;
+}
+
+.identity-header h1:focus {
+  outline: none;
+}
+
+.sign-in-form,
+.account-view {
+  display: grid;
+  gap: 16px;
+}
+
+.identity-field {
+  display: grid;
+  gap: 4px;
+}
+
+.identity-field label,
+.identity-button {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.identity-field input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--outline);
+  border-radius: var(--radius-control);
+  background: var(--surface-low);
+  color: var(--text);
+}
+
+.identity-field input::placeholder {
+  color: var(--text-muted);
+  opacity: 0.75;
+}
+
+.identity-field input[aria-invalid="true"] {
+  border-color: var(--error);
+}
+
+.identity-field-error {
+  color: var(--error);
+  font-size: 0.75rem;
+}
+
+.password-control {
+  position: relative;
+}
+
+.password-control input {
+  padding-inline-end: 52px;
+}
+
+.password-toggle {
+  position: absolute;
+  inset: 2px 2px 2px auto;
+  display: grid;
+  width: 42px;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.password-toggle:hover {
+  color: var(--primary);
+}
+
+.password-toggle:focus-visible {
+  outline-offset: -2px;
+}
+
+.password-eye {
+  position: relative;
+  display: grid;
+  width: 15px;
+  height: 15px;
+  place-items: center;
+  transform: rotate(45deg);
+  border: 1.5px solid currentColor;
+  border-radius: 75% 20%;
+}
+
+.password-eye::before {
+  width: 5px;
+  height: 5px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  content: "";
+}
+
+.password-eye--visible::after {
+  position: absolute;
+  width: 20px;
+  height: 2px;
+  border-block-start: 1.5px solid currentColor;
+  border-block-end: 1px solid var(--surface-low);
+  content: "";
+}
+
+.remember-session {
+  display: flex;
+  min-height: 28px;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.remember-session input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--primary);
+}
+
+.identity-button {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 1px solid var(--primary);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  transition: color 100ms ease-out, opacity 100ms ease-out;
+}
+
+.identity-button--primary {
+  background: var(--primary);
+  color: var(--surface-card);
+}
+
+.identity-button--primary:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+
+.identity-button:disabled {
+  cursor: wait;
+  opacity: 0.72;
+}
+
+.identity-button--secondary {
+  border-color: var(--outline);
+  background: var(--surface-card);
+  color: var(--primary);
+}
+
+.identity-button--secondary:hover {
+  background: var(--surface-low);
+}
+
+.identity-notice {
+  padding: 10px 12px;
+  border: 1px solid var(--secondary);
+  border-radius: var(--radius-control);
+  background: var(--secondary-surface);
+  color: var(--secondary);
+  font-size: 0.8125rem;
+}
+
+.identity-notice--error {
+  border-color: var(--error);
+  background: var(--error-surface);
+  color: var(--error);
+}
+
+.account-details {
+  display: grid;
+  overflow: hidden;
+  border: 1px solid var(--outline);
+  border-radius: var(--radius-control);
+  background: var(--surface-low);
+}
+
+.account-details > div {
+  display: grid;
+  min-height: 65px;
+  align-content: center;
+  gap: 4px;
+  padding: 10px 12px;
+}
+
+.account-details > div + div {
+  border-block-start: 1px solid var(--outline);
+}
+
+.account-details dt {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.account-details dd {
+  overflow-wrap: anywhere;
+}
+
+.account-role {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
+  color: var(--primary);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.skeleton-field span,
+.skeleton-button {
+  display: block;
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
+}
+
+.skeleton-label { width: 25%; height: 12px; }
+.skeleton-name { width: 52%; height: 16px; }
+.skeleton-email { width: 69%; height: 16px; }
+.skeleton-role { width: 32%; height: 20px; }
+.skeleton-button { height: 44px; }
+
+.identity-toast-region {
+  position: fixed;
+  inset: auto 16px max(16px, env(safe-area-inset-bottom));
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+
+.identity-toast {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 28rem;
+  padding: 10px 14px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-panel);
+  background: var(--surface-card);
+  color: var(--primary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  animation: toast-in 180ms ease-out;
+}
+
+.identity-toast--error {
+  background: var(--error-surface);
+  color: var(--error);
+}
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 400px) {
+  .identity-layout { padding: 16px; }
+}
+
+@media (pointer: coarse) {
+  .identity-field input { font-size: 1rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .identity-button { transition: none; }
+  .identity-toast { animation: none; }
+}

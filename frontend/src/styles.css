@@ -1,21 +1,41 @@
 :root {
-  font-family: system-ui, sans-serif;
-  color: #152938;
-  background: #f3f6f5;
+  --font-body: "Be Vietnam Pro", system-ui, sans-serif;
+  --font-display: "Space Grotesk Variable", var(--font-body);
+  --surface: #f8faf4;
+  --surface-card: #fff;
+  --surface-low: #f2f4ef;
+  --surface-muted: #dce5db;
+  --text: #191c19;
+  --text-muted: #404942;
+  --primary: #004526;
+  --primary-hover: #1b5e3a;
+  --outline: #c0c9bf;
+  --secondary: #805600;
+  --secondary-surface: #fff2d8;
+  --error: #ba1a1a;
+  --error-surface: #ffefed;
+  --radius-control: 4px;
+  --radius-panel: 6px;
+
+  font: 400 0.875rem / 1.45 var(--font-body);
+  color: var(--text);
+  background: var(--surface);
+  font-variant-numeric: tabular-nums;
 }
 
-body {
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+body, h1, p, dl, dd {
   margin: 0;
 }
 
-main {
-  display: grid;
-  min-height: 100dvh;
-  place-items: center;
+button, input {
+  font: inherit;
 }
 
-h1 {
-  margin: 0;
-  font-size: clamp(2.5rem, 8vw, 5rem);
-  letter-spacing: -0.05em;
+:where(button, input):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }

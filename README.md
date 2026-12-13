@@ -29,6 +29,28 @@ The first Compose run builds MinIO from its pinned Community Edition source rele
 
 Use the `MINIO_ROOT_USER` and `MINIO_ROOT_PASSWORD` values from `.env` to sign into the console. Mosquitto accepts anonymous connections for the local Simulator. Compose binds all published ports to `127.0.0.1`. Change the corresponding port in `.env` if a service port is already in use.
 
+## Sign in to the backend
+
+Set `ADSYNC_ADMIN_EMAIL` and `ADSYNC_ADMIN_PASSWORD` in `.env`, then start or restart Spring Boot. The backend creates the administrator if the email is unused. Later starts preserve the existing account and password. The password must contain at least one non-whitespace character and fit within BCrypt's 72-byte UTF-8 limit.
+
+This PowerShell example prompts for credentials and calls the two identity endpoints.
+
+```powershell
+$credential = Get-Credential -Message 'Enter the AdSync admin email and password'
+$body = @{
+    email = $credential.UserName
+    password = $credential.GetNetworkCredential().Password
+} | ConvertTo-Json
+$login = Invoke-RestMethod -Method Post -Uri 'http://localhost:8083/api/v1/auth/login' `
+    -ContentType 'application/json' -Body $body
+Invoke-RestMethod -Uri 'http://localhost:8083/api/v1/users/me' `
+    -Headers @{ Authorization = "Bearer $($login.accessToken)" }
+```
+
+Login returns `accessToken`, `tokenType` and `expiresIn` in seconds. Tokens expire after one hour. `/users/me` returns `id`, `email`, `displayName` and the current `role` (`ADMIN` or `USER`).
+
+By default the local backend generates a signing key each time it starts, so restarting ends existing sign-ins. To keep tokens valid across restarts, set `ADSYNC_JWT_SECRET` in `.env` to a Base64-encoded random key of at least 32 bytes. Store the key in `.env` and keep that file private.
+
 ## Run the frontend
 
 With Node.js 24, open a separate terminal at the repository root and run:
@@ -40,6 +62,8 @@ npm.cmd run dev
 ```
 
 Open the URL printed by Vite, typically `http://localhost:5173`. During development, Vite forwards `/api` requests to Spring Boot on port `8083`. In `frontend/`, run `npm.cmd run build` to type-check the source and build the frontend to `dist/`. On macOS or Linux, use `npm` in place of `npm.cmd`.
+
+With the backend running, sign in through the web app using the configured admin account. The account screen shows the name, email and role returned by the backend. The remember option keeps the session when reloading the current tab. Signing out clears the saved session in that tab.
 
 ## Format Java
 

@@ -1,0 +1,82 @@
+package com.adsync.identity.infrastructure;
+
+import com.adsync.identity.application.CurrentUser;
+import com.adsync.identity.application.IdentityService;
+import jakarta.servlet.DispatcherType;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.AbstractAuthenticationToken;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.web.AuthenticationEntryPoint;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.AccessDeniedHandler;
+
+@Configuration(proxyBeanMethods = false)
+class IdentitySecurityConfiguration {
+  @Bean
+  SecurityFilterChain identitySecurity(
+      HttpSecurity http,
+      IdentityService identity,
+      AuthenticationEntryPoint authenticationEntryPoint,
+      AccessDeniedHandler accessDeniedHandler)
+      throws Exception {
+    // API dùng Bearer token qua header và không tạo phiên đăng nhập bằng cookie.
+    return http.csrf(AbstractHttpConfigurer::disable)
+        .logout(AbstractHttpConfigurer::disable)
+        .sessionManagement(
+            session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        .authorizeHttpRequests(
+            authorize ->
+                authorize
+                    .dispatcherTypeMatchers(DispatcherType.ERROR)
+                    .permitAll()
+                    .requestMatchers(HttpMethod.POST, "/api/v1/auth/login")
+                    .permitAll()
+                    .requestMatchers(HttpMethod.GET, "/api/v1/users/me")
+                    .authenticated()
+                    .requestMatchers("/api/v1/users", "/api/v1/users/**")
+                    .hasRole("ADMIN")
+                    .anyRequest()
+                    .denyAll())
+        .exceptionHandling(
+            errors ->
+                errors
+                    .authenticationEntryPoint(authenticationEntryPoint)
+                    .accessDeniedHandler(accessDeniedHandler))
+        .oauth2ResourceServer(
+            oauth ->
+                oauth
+                    .authenticationEntryPoint(authenticationEntryPoint)
+                    .jwt(
+                        jwt ->
+                            jwt.jwtAuthenticationConverter(
+                                token -> authenticateJwt(token, identity))))
+        .build();
+  }
+
+  static AbstractAuthenticationToken authenticateJwt(Jwt jwt, IdentityService identity) {
+    // Sau khi chữ ký và hạn dùng hợp lệ, lấy quyền mới nhất của tài khoản từ cơ sở dữ liệu.
+    String subject = jwt.getSubject();
+    if (subject == null) {
+      throw new BadCredentialsException("Invalid token subject");
+    }
+    UUID userId;
+    try {
+      userId = UUID.fromString(subject);
+    } catch (IllegalArgumentException ignored) {
+      throw new BadCredentialsException("Invalid token subject");
+    }
+    CurrentUser user = identity.requireActiveUser(userId);
+    var authority = new SimpleGrantedAuthority("ROLE_" + user.role().name());
+    return UsernamePasswordAuthenticationToken.authenticated(user, null, List.of(authority));
+  }
+}
