@@ -1,11 +1,11 @@
 import { useCallback, useState } from "react";
+import { useApiQuery } from "../../api/useApiQuery";
 import type { ToastMessage } from "../../components/Toast";
 import { mediaErrorMessage, mediaStatuses, mediaTypes, requestMediaPage } from "./api";
 import type { MediaQuery, MediaStatus, MediaType } from "./api";
 import { MediaDetailDialog } from "./MediaDetailDialog";
 import { MediaTable } from "./MediaTable";
 import { MediaUploadDialog } from "./MediaUploadDialog";
-import { useMediaQuery } from "./useMediaQuery";
 import "./media.css";
 
 const initialQuery: MediaQuery = { keyword: "", mediaType: "", processingStatus: "", page: 0 };
@@ -23,7 +23,7 @@ export function MediaLibrary({ accessToken, canUpload, onSessionExpired, onToast
   const [showUpload, setShowUpload] = useState(false);
   const [selectedMediaId, setSelectedMediaId] = useState<string | null>(null);
   const load = useCallback((signal: AbortSignal) => requestMediaPage(accessToken, query, signal), [accessToken, query]);
-  const library = useMediaQuery(load, onSessionExpired, 180);
+  const library = useApiQuery(load, onSessionExpired, 180);
   const filtered = Boolean(query.keyword.trim() || query.mediaType || query.processingStatus);
   const page = library.state.status === "ready" ? library.state.data : null;
   const pageControls = page ?? (library.state.status === "loading" ? library.previousData : undefined);

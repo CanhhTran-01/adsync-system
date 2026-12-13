@@ -101,6 +101,8 @@ Open the URL printed by Vite, typically `http://localhost:5173`. During developm
 
 With the backend running, sign in through the web app using the configured admin account. The media library supports filename search, type and status filters, pagination, and metadata details. Administrators can upload from **Tải tệp lên**. Use **Tài khoản** to see the current profile or sign out. The remember option keeps the session when reloading the current tab. Signing out clears the saved session in that tab.
 
+Open **Playlist** to browse playlists and see the playback order. Administrators can create playlists, add ready media, and remove items. Reorder by dragging the handle or using the up and down buttons, then select **Lưu thứ tự** to save the new order.
+
 ## Format Java
 
 Spotless formats Java sources with Google Java Format. Run `spotless:apply` to fix formatting and `spotless:check` to check formatting.

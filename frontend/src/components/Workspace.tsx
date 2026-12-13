@@ -2,6 +2,7 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import { AccountView } from "../features/identity/AccountView";
 import type { UserProfile } from "../features/identity/api";
 import { MediaLibrary } from "../features/media/MediaLibrary";
+import { PlaylistLibrary } from "../features/playlists/PlaylistLibrary";
 import { Brand } from "./Brand";
 import type { ToastMessage } from "./Toast";
 import "./workspace.css";
@@ -20,12 +21,18 @@ function subscribeToNavigation(onChange: () => void) {
 }
 
 function activePage() {
-  return window.location.hash === "#tai-khoan" ? "account" : "media";
+  switch (window.location.hash) {
+    case "#playlist": return "playlists";
+    case "#tai-khoan": return "account";
+    default: return "media";
+  }
 }
+
+const pageTitles = { media: "Thư viện media", playlists: "Playlist", account: "Tài khoản của bạn" };
 
 export function Workspace({ profile, accessToken, onSignOut, onSessionExpired, onToast }: WorkspaceProps) {
   const page = useSyncExternalStore(subscribeToNavigation, activePage);
-  const title = page === "media" ? "Thư viện media" : "Tài khoản của bạn";
+  const isAdmin = profile.role === "ADMIN";
   const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -39,17 +46,19 @@ export function Workspace({ profile, accessToken, onSignOut, onSessionExpired, o
           <Brand />
           <nav className="workspace-nav" aria-label="Điều hướng chính">
             <a href="#media" aria-current={page === "media" ? "page" : undefined}>Thư viện media</a>
+            <a href="#playlist" aria-current={page === "playlists" ? "page" : undefined}>Playlist</a>
             <a href="#tai-khoan" aria-current={page === "account" ? "page" : undefined}>Tài khoản</a>
           </nav>
-          <span className="workspace-role">{profile.role === "ADMIN" ? "Quản trị viên" : "Người dùng"}</span>
+          <span className="workspace-role">{isAdmin ? "Quản trị viên" : "Người dùng"}</span>
         </div>
       </header>
       <main className="workspace-main" aria-labelledby="workspace-title">
-        <h1 ref={heading} id="workspace-title" tabIndex={-1}>{title}</h1>
-        {page === "media" ? (
-          <MediaLibrary accessToken={accessToken} canUpload={profile.role === "ADMIN"}
-            onSessionExpired={onSessionExpired} onToast={onToast} />
-        ) : (
+        <h1 ref={heading} id="workspace-title" tabIndex={-1}>{pageTitles[page]}</h1>
+        {page === "media" && <MediaLibrary accessToken={accessToken} canUpload={isAdmin}
+          onSessionExpired={onSessionExpired} onToast={onToast} />}
+        {page === "playlists" && <PlaylistLibrary accessToken={accessToken} canEdit={isAdmin}
+          onSessionExpired={onSessionExpired} onToast={onToast} />}
+        {page === "account" && (
           <section className="workspace-account" aria-labelledby="workspace-title">
             <AccountView profile={profile} onSignOut={onSignOut} />
           </section>

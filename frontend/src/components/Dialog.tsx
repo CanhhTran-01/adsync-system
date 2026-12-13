@@ -1,7 +1,9 @@
 import { useEffect, useId, useRef } from "react";
 import type { ReactNode } from "react";
 
-export function MediaDialog({ title, onDismiss, children, busy = false }: {
+import "./dialog.css";
+
+export function Dialog({ title, onDismiss, children, busy = false }: {
   title: string;
   onDismiss: () => void;
   children: ReactNode;
@@ -25,17 +27,17 @@ export function MediaDialog({ title, onDismiss, children, busy = false }: {
   }, []);
 
   return (
-    <dialog ref={panel} className="media-dialog" aria-labelledby={titleId}
+    <dialog ref={panel} className="app-dialog" aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();
         if (!busy) onDismiss();
       }}>
-      <header className="media-dialog-header">
+      <header className="app-dialog-header">
         <h2 id={titleId}>{title}</h2>
-        <button className="media-button media-button--close" type="button" aria-label="Đóng"
+        <button className="media-button app-dialog-close" type="button" aria-label="Đóng"
           disabled={busy} onClick={onDismiss}>×</button>
       </header>
-      <div className="media-dialog-content">{children}</div>
+      <div className="app-dialog-content">{children}</div>
     </dialog>
   );
 }

@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { MediaRequestError } from "./api";
+import { ApiRequestError } from "./request";
 
 type Result<T> = { status: "ready"; data: T } | { status: "error"; error: unknown };
 type Load<T> = (signal: AbortSignal) => Promise<T>;
 
-export function useMediaQuery<T>(load: Load<T>, onSessionExpired: () => void, delay = 0) {
+export function useApiQuery<T>(load: Load<T>, onSessionExpired: () => void, delay = 0) {
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ load: Load<T>; attempt: number; value: Result<T> }>();
 
@@ -15,7 +15,7 @@ export function useMediaQuery<T>(load: Load<T>, onSessionExpired: () => void, de
         if (!controller.signal.aborted) setResult({ load, attempt, value: { status: "ready", data } });
       }).catch((error: unknown) => {
         if (controller.signal.aborted) return;
-        if (error instanceof MediaRequestError && error.status === 401) {
+        if (error instanceof ApiRequestError && error.status === 401) {
           onSessionExpired();
           return;
         }

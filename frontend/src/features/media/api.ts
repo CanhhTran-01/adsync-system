@@ -1,3 +1,6 @@
+import { ApiRequestError, isCount, isPage, isRecord, requestApi } from "../../api/request";
+import type { ApiPage } from "../../api/request";
+
 export const mediaTypes = { IMAGE: "Ảnh", VIDEO: "Video", AUDIO: "Âm thanh" } as const;
 
 export const mediaStatuses = {
@@ -26,13 +29,7 @@ export interface MediaAsset {
   createdAt: string;
 }
 
-export interface MediaPage {
-  items: MediaAsset[];
-  page: number;
-  size: number;
-  totalElements: number;
-  totalPages: number;
-}
+type MediaPage = ApiPage<MediaAsset>;
 
 export interface MediaQuery {
   keyword: string;
@@ -43,13 +40,6 @@ export interface MediaQuery {
 
 type Operation = "list" | "detail" | "upload";
 
-export class MediaRequestError extends Error {
-  constructor(readonly operation: Operation, readonly code: string, readonly status?: number) {
-    super(code);
-    console.error("[AdSync media]", { operation, code, status });
-  }
-}
-
 const mediaPath = "/api/v1/media";
 
 export function requestMediaPage(accessToken: string, query: MediaQuery, signal: AbortSignal) {
@@ -57,52 +47,17 @@ export function requestMediaPage(accessToken: string, query: MediaQuery, signal:
   if (query.keyword.trim()) params.set("keyword", query.keyword.trim());
   if (query.mediaType) params.set("mediaType", query.mediaType);
   if (query.processingStatus) params.set("processingStatus", query.processingStatus);
-  return requestMedia("list", `${mediaPath}?${params}`, accessToken, signal, isMediaPage);
+  return requestApi("media list", `${mediaPath}?${params}`, accessToken, isMediaPage, { signal });
 }
 
 export function requestMediaDetail(accessToken: string, mediaId: string, signal: AbortSignal) {
-  return requestMedia("detail", `${mediaPath}/${encodeURIComponent(mediaId)}`, accessToken, signal, isMediaAsset);
+  return requestApi("media detail", `${mediaPath}/${encodeURIComponent(mediaId)}`, accessToken, isMediaAsset, { signal });
 }
 
 export function requestUpload(accessToken: string, file: File, signal: AbortSignal) {
   const body = new FormData();
   body.append("file", file);
-  return requestMedia("upload", mediaPath, accessToken, signal, isMediaAsset, { method: "POST", body });
-}
-
-async function requestMedia<T>(
-  operation: Operation,
-  path: string,
-  accessToken: string,
-  signal: AbortSignal,
-  validate: (body: unknown) => body is T,
-  options?: Pick<RequestInit, "method" | "body">,
-): Promise<T> {
-  let response: Response;
-  try {
-    response = await fetch(path, { ...options, headers: { Authorization: `Bearer ${accessToken}` }, signal });
-  } catch (error) {
-    if (signal.aborted) throw error;
-    throw new MediaRequestError(operation, "NETWORK_ERROR");
-  }
-
-  const body: unknown = await response.json().catch(() => null);
-  signal.throwIfAborted();
-  if (!response.ok) {
-    const code = isRecord(body) && typeof body.code === "string" && /^[A-Z_]{1,40}$/.test(body.code)
-      ? body.code : "HTTP_ERROR";
-    throw new MediaRequestError(operation, code, response.status);
-  }
-  if (!validate(body)) throw new MediaRequestError(operation, "INVALID_RESPONSE", response.status);
-  return body;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-function isCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+  return requestApi("media upload", mediaPath, accessToken, isMediaAsset, { method: "POST", body, signal });
 }
 
 function isPositiveOrNull(value: unknown) {
@@ -110,9 +65,7 @@ function isPositiveOrNull(value: unknown) {
 }
 
 function isMediaPage(value: unknown): value is MediaPage {
-  return isRecord(value) && Array.isArray(value.items) && value.items.every(isMediaAsset)
-    && isCount(value.page) && isCount(value.size) && value.size > 0
-    && isCount(value.totalElements) && isCount(value.totalPages);
+  return isPage(value, isMediaAsset);
 }
 
 function isMediaAsset(value: unknown): value is MediaAsset {
@@ -128,7 +81,7 @@ function isMediaAsset(value: unknown): value is MediaAsset {
 }
 
 export function mediaErrorMessage(error: unknown, operation: Operation) {
-  if (error instanceof MediaRequestError) {
+  if (error instanceof ApiRequestError) {
     switch (error.code) {
       case "NETWORK_ERROR": return "Không thể kết nối với máy chủ. Kiểm tra kết nối rồi thử lại.";
       case "MEDIA_NOT_FOUND": return "Tệp này không còn trong thư viện.";

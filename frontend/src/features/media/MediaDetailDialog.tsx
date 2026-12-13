@@ -1,10 +1,11 @@
 import { useCallback } from "react";
-import { mediaErrorMessage, MediaRequestError, mediaTypes, requestMediaDetail } from "./api";
+import { ApiRequestError } from "../../api/request";
+import { useApiQuery } from "../../api/useApiQuery";
+import { Dialog } from "../../components/Dialog";
+import { mediaErrorMessage, mediaTypes, requestMediaDetail } from "./api";
 import type { MediaAsset } from "./api";
-import { MediaDialog } from "./MediaDialog";
 import { formatDuration, formatFileSize, formatUploadDate } from "./mediaFormat";
 import { MediaStatusLabel } from "./MediaStatusLabel";
-import { useMediaQuery } from "./useMediaQuery";
 
 export function MediaDetailDialog({ accessToken, mediaId, onDismiss, onSessionExpired }: {
   accessToken: string;
@@ -14,15 +15,15 @@ export function MediaDetailDialog({ accessToken, mediaId, onDismiss, onSessionEx
 }) {
   const load = useCallback((signal: AbortSignal) => requestMediaDetail(accessToken, mediaId, signal),
     [accessToken, mediaId]);
-  const detail = useMediaQuery(load, onSessionExpired);
+  const detail = useApiQuery(load, onSessionExpired);
 
   return (
-    <MediaDialog title="Chi tiết tệp" onDismiss={onDismiss}>
+    <Dialog title="Chi tiết tệp" onDismiss={onDismiss}>
       {detail.state.status === "ready" && <MediaDetails asset={detail.state.data} />}
       {detail.state.status === "error" && (
         <div className="media-feedback" role="alert">
           <p>{mediaErrorMessage(detail.state.error, "detail")}</p>
-          {!(detail.state.error instanceof MediaRequestError && detail.state.error.status === 404)
+          {!(detail.state.error instanceof ApiRequestError && detail.state.error.status === 404)
             && <button className="media-button" type="button" onClick={detail.refresh}>Thử lại</button>}
         </div>
       )}
@@ -31,7 +32,7 @@ export function MediaDetailDialog({ accessToken, mediaId, onDismiss, onSessionEx
           {Array.from({ length: 7 }, (_, index) => <span key={index} className="media-skeleton" aria-hidden="true" />)}
         </div>
       )}
-    </MediaDialog>
+    </Dialog>
   );
 }
 

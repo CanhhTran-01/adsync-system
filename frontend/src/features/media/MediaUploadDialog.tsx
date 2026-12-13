@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import { ApiRequestError } from "../../api/request";
+import { Dialog } from "../../components/Dialog";
 import { Toast } from "../../components/Toast";
 import type { ToastMessage } from "../../components/Toast";
-import { mediaErrorMessage, MediaRequestError, requestUpload } from "./api";
-import { MediaDialog } from "./MediaDialog";
+import { mediaErrorMessage, requestUpload } from "./api";
 import { formatFileSize } from "./mediaFormat";
 
 const extensions = [".jpg", ".jpeg", ".png", ".mp4", ".mp3", ".wav"];
@@ -55,12 +56,12 @@ export function MediaUploadDialog({ accessToken, onDismiss, onUploaded, onSessio
       onUploaded();
     } catch (error) {
       if (controller.signal.aborted) return;
-      if (error instanceof MediaRequestError && error.status === 401) {
+      if (error instanceof ApiRequestError && error.status === 401) {
         onSessionExpired();
         return;
       }
       showFailure(mediaErrorMessage(error, "upload"),
-        error instanceof MediaRequestError && fileErrorCodes.has(error.code));
+        error instanceof ApiRequestError && fileErrorCodes.has(error.code));
     } finally {
       request.current = null;
       if (!controller.signal.aborted) setBusy(false);
@@ -68,7 +69,7 @@ export function MediaUploadDialog({ accessToken, onDismiss, onUploaded, onSessio
   }
 
   return (
-    <MediaDialog title="Tải tệp lên" onDismiss={onDismiss} busy={busy}>
+    <Dialog title="Tải tệp lên" onDismiss={onDismiss} busy={busy}>
       <form className="media-upload-form" onSubmit={(event) => void upload(event)}>
         <div className="media-field">
           <label htmlFor={fileId}>Tệp media</label>
@@ -93,6 +94,6 @@ export function MediaUploadDialog({ accessToken, onDismiss, onUploaded, onSessio
         </footer>
       </form>
       <Toast value={toast} onDismiss={dismissToast} />
-    </MediaDialog>
+    </Dialog>
   );
 }
