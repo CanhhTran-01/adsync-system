@@ -1,0 +1,104 @@
+package com.adsync.content.application;
+
+import com.adsync.common.error.AppException;
+import com.adsync.common.error.ErrorCode;
+import com.adsync.content.domain.MediaAsset.Status;
+import com.adsync.content.domain.Playlist;
+import com.adsync.content.domain.Playlist.Detail;
+import com.adsync.content.domain.Playlist.Item;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class PlaylistService {
+  private final Playlists playlists;
+  private final MediaAssets mediaAssets;
+
+  @Transactional
+  public Playlist create(String name, String description, UUID createdBy) {
+    Instant now = Instant.now();
+    var playlist = new Playlist(UUID.randomUUID(), name.strip(), description, createdBy, now, now);
+    playlists.create(playlist);
+    return playlist;
+  }
+
+  public Page<Playlist> list(Pageable page) {
+    return playlists.findAll(page);
+  }
+
+  public Detail get(UUID id) {
+    return playlists
+        .findDetail(id)
+        .orElseThrow(() -> new AppException(ErrorCode.PLAYLIST_NOT_FOUND));
+  }
+
+  @Transactional
+  public Item append(UUID id, UUID mediaId) {
+    Detail detail = requireForUpdate(id);
+    var media =
+        mediaAssets
+            .findById(mediaId)
+            .orElseThrow(() -> new AppException(ErrorCode.MEDIA_NOT_FOUND));
+    if (media.processingStatus() != Status.READY) {
+      throw new AppException(ErrorCode.MEDIA_NOT_READY);
+    }
+
+    Instant now = Instant.now();
+    var item = Item.fromMedia(UUID.randomUUID(), media, detail.items().size() + 1, now);
+    var orderedItems = new ArrayList<>(detail.items());
+    orderedItems.add(item);
+    playlists.updateItems(detail.withItems(orderedItems, now));
+    return item;
+  }
+
+  @Transactional
+  public Detail reorder(UUID id, List<UUID> itemIds) {
+    Detail detail = requireForUpdate(id);
+    var byId = detail.items().stream().collect(Collectors.toMap(Item::id, Function.identity()));
+    // Gửi đủ ID mục hiện tại để một yêu cầu cũ không làm mất mục vừa được thêm.
+    if (itemIds.size() != byId.size() || !byId.keySet().equals(new HashSet<>(itemIds))) {
+      throw new AppException(ErrorCode.INVALID_PLAYLIST_ORDER);
+    }
+
+    List<Item> orderedItems = itemIds.stream().map(byId::get).toList();
+    if (detail.items().equals(orderedItems)) {
+      return detail;
+    }
+    return saveOrder(detail, orderedItems);
+  }
+
+  @Transactional
+  public void remove(UUID id, UUID itemId) {
+    Detail detail = requireForUpdate(id);
+    List<Item> remaining =
+        detail.items().stream().filter(item -> !item.id().equals(itemId)).toList();
+    if (remaining.size() == detail.items().size()) {
+      throw new AppException(ErrorCode.PLAYLIST_ITEM_NOT_FOUND);
+    }
+    saveOrder(detail, remaining);
+  }
+
+  private Detail requireForUpdate(UUID id) {
+    return playlists
+        .findDetailForUpdate(id)
+        .orElseThrow(() -> new AppException(ErrorCode.PLAYLIST_NOT_FOUND));
+  }
+
+  private Detail saveOrder(Detail detail, List<Item> orderedItems) {
+    Detail updated = detail.withItems(orderedItems, Instant.now());
+    playlists.updateItems(updated);
+    return updated;
+  }
+}

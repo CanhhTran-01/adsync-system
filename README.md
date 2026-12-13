@@ -69,6 +69,24 @@ An upload returns `201 Created` with a `mediaId`, `processingStatus: READY`, che
 
 The allowlist covers JPEG, PNG, MP4 with a video track, MP3 and WAV. Images and videos get JPEG thumbnails. The defaults allow 50 MB per file and 51 MB per multipart request. To change them, set `ADSYNC_MEDIA_MAX_FILE_SIZE` and `ADSYNC_MEDIA_MAX_REQUEST_SIZE`, leaving room for multipart headers.
 
+## Create a playlist
+
+Use the administrator token from the sign-in example and at least one `READY` media asset.
+
+```powershell
+$api = 'http://localhost:8083/api/v1'
+$headers = @{ Authorization = "Bearer $($login.accessToken)" }
+$ready = Invoke-RestMethod -Uri "$api/media?processingStatus=READY" -Headers $headers
+$playlist = Invoke-RestMethod -Method Post -Uri "$api/playlists" -Headers $headers `
+    -ContentType 'application/json' -Body '{"name":"Evening ads"}'
+$playlistUrl = "$api/playlists/$($playlist.playlistId)"
+Invoke-RestMethod -Method Post -Uri "$playlistUrl/items" -Headers $headers `
+    -ContentType 'application/json' -Body (@{ mediaId = $ready.items[0].mediaId } | ConvertTo-Json)
+Invoke-RestMethod -Uri $playlistUrl -Headers $headers
+```
+
+Signed-in users can list playlists at `GET /api/v1/playlists?page=0&size=20` and open details. Details include the `playlist` metadata and its ordered `items`. Administrators can append `READY` media, remove a playlist item, or send all current `itemIds` in the desired order to `PATCH /api/v1/playlists/{playlistId}/items/reorder`. Positions start at 1 and remain contiguous after a removal. Reusing media creates a separate playlist item each time.
+
 ## Run the frontend
 
 With Node.js 24, open a separate terminal at the repository root and run:

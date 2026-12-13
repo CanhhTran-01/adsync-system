@@ -1,0 +1,186 @@
+package com.adsync.content.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.adsync.common.error.AppException;
+import com.adsync.common.error.ErrorCode;
+import com.adsync.content.domain.MediaAsset;
+import com.adsync.content.domain.MediaAsset.Metadata;
+import com.adsync.content.domain.MediaAsset.Status;
+import com.adsync.content.domain.MediaFormat;
+import com.adsync.content.domain.MediaFormat.Type;
+import com.adsync.content.domain.Playlist;
+import com.adsync.content.domain.Playlist.Detail;
+import com.adsync.content.domain.Playlist.Item;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+class PlaylistServiceTest {
+  private static final Instant CREATED_AT = Instant.parse("2026-12-13T12:00:00Z");
+
+  private final Playlists playlists = mock(Playlists.class);
+  private final MediaAssets mediaAssets = mock(MediaAssets.class);
+  private final PlaylistService service = new PlaylistService(playlists, mediaAssets);
+  private final UUID creator = UUID.randomUUID();
+  private final Playlist playlist =
+      new Playlist(UUID.randomUUID(), "Demo", null, creator, CREATED_AT, CREATED_AT);
+  private final UUID mediaId = UUID.randomUUID();
+  private final Item first = item(1);
+  private final Item second = item(2);
+  private final Item third = item(3);
+
+  @Test
+  void createsAnEmptyPlaylistForTheCurrentUser() {
+    Playlist created = service.create(" Demo ", "Evening slot", creator);
+
+    assertThat(created.name()).isEqualTo("Demo");
+    assertThat(created.description()).isEqualTo("Evening slot");
+    assertThat(created.createdBy()).isEqualTo(creator);
+    assertThat(created.createdAt()).isEqualTo(created.updatedAt());
+    verify(playlists).create(created);
+  }
+
+  @Test
+  void returnsNotFoundForAnUnknownPlaylist() {
+    assertThatThrownBy(() -> service.get(playlist.id()))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.PLAYLIST_NOT_FOUND));
+  }
+
+  @Test
+  void appendsReadyMediaUsingASeparateItemIdForTheSameMedia() {
+    givenItems(first);
+    when(mediaAssets.findById(mediaId)).thenReturn(Optional.of(media(Status.READY)));
+
+    Item added = service.append(playlist.id(), mediaId);
+
+    assertThat(added.id()).isNotEqualTo(first.id());
+    assertThat(added.mediaId()).isEqualTo(first.mediaId());
+    assertThat(added.position()).isEqualTo(2);
+    assertThat(savedDetail().items()).containsExactly(first, added);
+  }
+
+  @Test
+  void rejectsNonReadyMediaWithoutChangingThePlaylist() {
+    givenItems(first);
+    when(mediaAssets.findById(mediaId)).thenReturn(Optional.of(media(Status.PROCESSING)));
+
+    assertThatThrownBy(() -> service.append(playlist.id(), mediaId))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.MEDIA_NOT_READY));
+    verify(playlists, never()).updateItems(any());
+  }
+
+  @Test
+  void rejectsAnUnknownMediaAssetWithoutChangingThePlaylist() {
+    givenItems(first);
+
+    assertThatThrownBy(() -> service.append(playlist.id(), mediaId))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.MEDIA_NOT_FOUND));
+    verify(playlists, never()).updateItems(any());
+  }
+
+  @Test
+  void reordersItemsThatReferToTheSameMedia() {
+    givenItems(first, second);
+
+    Detail reordered = service.reorder(playlist.id(), List.of(second.id(), first.id()));
+
+    assertThat(reordered.items()).extracting(Item::id).containsExactly(second.id(), first.id());
+    assertThat(reordered.items()).extracting(Item::position).containsExactly(1, 2);
+    verify(playlists).updateItems(reordered);
+  }
+
+  @Test
+  void rejectsIncompleteDuplicateOrForeignItemIds() {
+    givenItems(first, second);
+
+    assertInvalidOrder(List.of(first.id()));
+    assertInvalidOrder(List.of(first.id(), first.id()));
+    assertInvalidOrder(List.of(first.id(), UUID.randomUUID()));
+    verify(playlists, never()).updateItems(any());
+  }
+
+  @Test
+  void leavesPlaylistUnchangedWhenRequestedOrderMatchesCurrentOrder() {
+    Detail current = givenItems(first, second);
+
+    assertThat(service.reorder(playlist.id(), List.of(first.id(), second.id()))).isEqualTo(current);
+    verify(playlists, never()).updateItems(any());
+  }
+
+  @Test
+  void removesAnItemAndClosesTheGapInPositions() {
+    givenItems(first, second, third);
+
+    service.remove(playlist.id(), second.id());
+
+    List<Item> remaining = savedDetail().items();
+    assertThat(remaining).extracting(Item::id).containsExactly(first.id(), third.id());
+    assertThat(remaining).extracting(Item::position).containsExactly(1, 2);
+  }
+
+  @Test
+  void cannotRemoveAnItemOutsideThePlaylist() {
+    givenItems(first);
+
+    assertThatThrownBy(() -> service.remove(playlist.id(), second.id()))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.PLAYLIST_ITEM_NOT_FOUND));
+    verify(playlists, never()).updateItems(any());
+  }
+
+  private Detail givenItems(Item... items) {
+    var detail = new Detail(playlist, List.of(items));
+    when(playlists.findDetailForUpdate(playlist.id())).thenReturn(Optional.of(detail));
+    return detail;
+  }
+
+  private Detail savedDetail() {
+    var saved = ArgumentCaptor.forClass(Detail.class);
+    verify(playlists).updateItems(saved.capture());
+    return saved.getValue();
+  }
+
+  private void assertInvalidOrder(List<UUID> itemIds) {
+    assertThatThrownBy(() -> service.reorder(playlist.id(), itemIds))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.INVALID_PLAYLIST_ORDER));
+  }
+
+  private Item item(int position) {
+    return new Item(UUID.randomUUID(), mediaId, "banner.png", Type.IMAGE, position, CREATED_AT);
+  }
+
+  private MediaAsset media(Status status) {
+    return new MediaAsset(
+        mediaId,
+        "banner.png",
+        MediaFormat.PNG,
+        1024,
+        "a".repeat(64),
+        "originals/banner.png",
+        null,
+        status,
+        new Metadata(null, 640, 360),
+        creator,
+        CREATED_AT,
+        CREATED_AT);
+  }
+}
