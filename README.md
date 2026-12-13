@@ -51,6 +51,24 @@ Login returns `accessToken`, `tokenType` and `expiresIn` in seconds. Tokens expi
 
 By default the local backend generates a signing key each time it starts, so restarting ends existing sign-ins. To keep tokens valid across restarts, set `ADSYNC_JWT_SECRET` in `.env` to a Base64-encoded random key of at least 32 bytes. Store the key in `.env` and keep that file private.
 
+## Upload and browse media
+
+Install FFmpeg and FFprobe on the backend host. Put both executables on `PATH`, or set `ADSYNC_FFMPEG_PATH` and `ADSYNC_FFPROBE_PATH` in `.env` to their executable paths. Use forward slashes in Windows paths, for example `D:/tools/ffmpeg/bin/ffmpeg.exe`.
+
+With PostgreSQL and MinIO running, use the administrator token from the sign-in example. The first upload creates the private `adsync-media` bucket if needed.
+
+```powershell
+$headers = @{ Authorization = "Bearer $($login.accessToken)" }
+curl.exe --fail-with-body -H "Authorization: Bearer $($login.accessToken)" `
+    -F 'file=@./banner.png' 'http://localhost:8083/api/v1/media'
+Invoke-RestMethod -Uri 'http://localhost:8083/api/v1/media?processingStatus=READY&page=0&size=20' `
+    -Headers $headers
+```
+
+An upload returns `201 Created` with a `mediaId`, `processingStatus: READY`, checksum and metadata. Use `GET /api/v1/media/{mediaId}` to look it up. Both `ADMIN` and `USER` can browse metadata. The list supports `mediaType`, `processingStatus` and `keyword` filters.
+
+The allowlist covers JPEG, PNG, MP4 with a video track, MP3 and WAV. Images and videos get JPEG thumbnails. The defaults allow 50 MB per file and 51 MB per multipart request. To change them, set `ADSYNC_MEDIA_MAX_FILE_SIZE` and `ADSYNC_MEDIA_MAX_REQUEST_SIZE`, leaving room for multipart headers.
+
 ## Run the frontend
 
 With Node.js 24, open a separate terminal at the repository root and run:
@@ -63,7 +81,7 @@ npm.cmd run dev
 
 Open the URL printed by Vite, typically `http://localhost:5173`. During development, Vite forwards `/api` requests to Spring Boot on port `8083`. In `frontend/`, run `npm.cmd run build` to type-check the source and build the frontend to `dist/`. On macOS or Linux, use `npm` in place of `npm.cmd`.
 
-With the backend running, sign in through the web app using the configured admin account. The account screen shows the name, email and role returned by the backend. The remember option keeps the session when reloading the current tab. Signing out clears the saved session in that tab.
+With the backend running, sign in through the web app using the configured admin account. The media library supports filename search, type and status filters, pagination, and metadata details. Administrators can upload from **Tải tệp lên**. Use **Tài khoản** to see the current profile or sign out. The remember option keeps the session when reloading the current tab. Signing out clears the saved session in that tab.
 
 ## Format Java
 

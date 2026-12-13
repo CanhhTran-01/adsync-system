@@ -45,6 +45,10 @@ class IdentitySecurityConfiguration {
                     .authenticated()
                     .requestMatchers("/api/v1/users", "/api/v1/users/**")
                     .hasRole("ADMIN")
+                    .requestMatchers(HttpMethod.POST, "/api/v1/media")
+                    .hasRole("ADMIN")
+                    .requestMatchers(HttpMethod.GET, "/api/v1/media", "/api/v1/media/{mediaId}")
+                    .authenticated()
                     .anyRequest()
                     .denyAll())
         .exceptionHandling(

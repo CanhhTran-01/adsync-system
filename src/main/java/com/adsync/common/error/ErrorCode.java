@@ -12,7 +12,25 @@ public enum ErrorCode {
       "INVALID_REQUEST_BODY", "Request body must be valid JSON", HttpStatus.BAD_REQUEST),
   INVALID_CREDENTIALS("INVALID_CREDENTIALS", "Invalid credentials", HttpStatus.UNAUTHORIZED),
   UNAUTHORIZED("UNAUTHORIZED", "A valid access token is required", HttpStatus.UNAUTHORIZED),
-  FORBIDDEN("FORBIDDEN", "You do not have permission", HttpStatus.FORBIDDEN);
+  FORBIDDEN("FORBIDDEN", "You do not have permission", HttpStatus.FORBIDDEN),
+  MEDIA_TOO_LARGE(
+      "MEDIA_TOO_LARGE", "Media exceeds the upload limit", HttpStatus.CONTENT_TOO_LARGE),
+  INVALID_MEDIA("INVALID_MEDIA", "Media is empty, corrupt or invalid", HttpStatus.BAD_REQUEST),
+  UNSUPPORTED_MEDIA(
+      "UNSUPPORTED_MEDIA",
+      "Media format is unsupported or does not match the filename",
+      HttpStatus.UNSUPPORTED_MEDIA_TYPE),
+  MEDIA_NOT_FOUND("MEDIA_NOT_FOUND", "Media asset was not found", HttpStatus.NOT_FOUND),
+  MEDIA_STORAGE_UNAVAILABLE(
+      "MEDIA_STORAGE_UNAVAILABLE",
+      "Media storage is temporarily unavailable",
+      HttpStatus.SERVICE_UNAVAILABLE),
+  MEDIA_PROCESSOR_UNAVAILABLE(
+      "MEDIA_PROCESSOR_UNAVAILABLE",
+      "Media processing is temporarily unavailable",
+      HttpStatus.SERVICE_UNAVAILABLE),
+  MEDIA_UPLOAD_FAILED(
+      "MEDIA_UPLOAD_FAILED", "Media upload failed", HttpStatus.INTERNAL_SERVER_ERROR);
 
   private final String code;
   private final String message;

@@ -1,0 +1,91 @@
+.workspace-header {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  border-bottom: 1px solid var(--outline);
+  background: var(--surface-card);
+}
+
+.workspace-bar,
+.workspace-main {
+  width: min(100%, 90rem);
+  margin-inline: auto;
+  padding-inline: clamp(16px, 3vw, 40px);
+}
+
+.workspace-bar {
+  display: flex;
+  min-height: 56px;
+  align-items: center;
+  gap: clamp(12px, 2.5vw, 32px);
+}
+
+.workspace-bar .identity-brand { font-size: 1.25rem; }
+.workspace-bar .identity-brand-mark { width: 28px; height: 28px; }
+.workspace-bar .identity-brand-mark::after { width: 20px; height: 20px; }
+
+.workspace-nav {
+  display: flex;
+  align-self: stretch;
+  align-items: center;
+  gap: 4px;
+}
+
+.workspace-nav a {
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  padding-inline: 12px;
+  border-radius: var(--radius-control);
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.workspace-nav a:hover { background: var(--surface-low); }
+.workspace-nav a[aria-current="page"] { background: var(--surface-muted); color: var(--primary); }
+
+.workspace-role {
+  margin-inline-start: auto;
+  padding: 4px 8px;
+  border: 1px solid var(--outline);
+  border-radius: var(--radius-control);
+  background: var(--surface-low);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.workspace-main {
+  display: grid;
+  gap: 20px;
+  padding-block: clamp(24px, 4vw, 36px) 36px;
+}
+
+.workspace-main h1 {
+  color: var(--text);
+  font: 600 clamp(1.5rem, 3vw, 2rem) / 1.2 var(--font-display);
+  letter-spacing: -0.45px;
+}
+
+.workspace-main h1:focus { outline: none; }
+
+.workspace-account {
+  width: min(100%, 28rem);
+  padding: 16px;
+  border: 1px solid var(--outline);
+  border-radius: var(--radius-panel);
+  background: var(--surface-card);
+}
+
+@media (max-width: 580px) {
+  .workspace-role { display: none; }
+  .workspace-nav { margin-inline-start: auto; }
+  .workspace-nav a { padding-inline: 8px; }
+}
+
+@media (max-width: 360px) {
+  .workspace-bar { flex-wrap: wrap; gap: 4px 12px; padding-block: 8px; }
+  .workspace-nav { margin-inline-start: 0; }
+}

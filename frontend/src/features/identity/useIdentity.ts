@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { IdentityRequestError, requestLogin, requestProfile } from "./api";
 import type { LoginCredentials, UserProfile } from "./api";
 import { clearSession, readSession, saveSession } from "./sessionStorage";
@@ -22,17 +22,19 @@ export function useIdentity() {
   const [state, setState] = useState<IdentityState>(initialState);
   const [loadingProfile, setLoadingProfile] = useState(false);
   const session = state.status === "signed-out" ? null : state.session;
+  const expireSession = useCallback(() => {
+    clearSession();
+    setState({ status: "signed-out", notice: expiredMessage });
+  }, []);
 
   useEffect(() => {
     if (!session) {
       clearSession();
       return;
     }
-    const timeout = window.setTimeout(() => {
-      setState({ status: "signed-out", notice: expiredMessage });
-    }, Math.max(0, session.expiresAt - Date.now()));
+    const timeout = window.setTimeout(expireSession, Math.max(0, session.expiresAt - Date.now()));
     return () => window.clearTimeout(timeout);
-  }, [session]);
+  }, [session, expireSession]);
 
   useEffect(() => {
     if (state.status !== "restoring") return;
@@ -80,5 +82,5 @@ export function useIdentity() {
       : current);
   }
 
-  return { state, loadingProfile, signIn, signOut, retryRestore };
+  return { state, loadingProfile, signIn, signOut, retryRestore, expireSession };
 }

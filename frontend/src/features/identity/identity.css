@@ -291,6 +291,7 @@
 
 .identity-toast-region {
   position: fixed;
+  z-index: 3;
   inset: auto 16px max(16px, env(safe-area-inset-bottom));
   display: grid;
   justify-items: center;

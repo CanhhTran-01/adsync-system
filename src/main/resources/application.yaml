@@ -6,6 +6,10 @@ spring:
     name: adsync-system
   config:
     import: "optional:file:.env[.properties]"
+  servlet:
+    multipart:
+      max-file-size: "${adsync.content.max-file-size}"
+      max-request-size: "${ADSYNC_MEDIA_MAX_REQUEST_SIZE:51MB}"
   datasource:
     url: "jdbc:postgresql://${POSTGRES_HOST:127.0.0.1}:${POSTGRES_PORT:5434}/${POSTGRES_DB}"
     username: "${POSTGRES_USER}"
@@ -25,3 +29,11 @@ adsync:
     admin-email: "${ADSYNC_ADMIN_EMAIL:}"
     admin-password: "${ADSYNC_ADMIN_PASSWORD:}"
     jwt-secret: "${ADSYNC_JWT_SECRET:}"
+  content:
+    max-file-size: "${ADSYNC_MEDIA_MAX_FILE_SIZE:50MB}"
+    ffmpeg: "${ADSYNC_FFMPEG_PATH:ffmpeg}"
+    ffprobe: "${ADSYNC_FFPROBE_PATH:ffprobe}"
+    storage:
+      endpoint: "http://127.0.0.1:${MINIO_API_PORT:9000}"
+      access-key: "${MINIO_ROOT_USER:}"
+      secret-key: "${MINIO_ROOT_PASSWORD:}"

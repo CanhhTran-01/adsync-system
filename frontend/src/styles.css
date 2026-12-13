@@ -1,6 +1,7 @@
 :root {
   --font-body: "Be Vietnam Pro", system-ui, sans-serif;
   --font-display: "Space Grotesk Variable", var(--font-body);
+  --font-mono: "Space Mono", ui-monospace, monospace;
   --surface: #f8faf4;
   --surface-card: #fff;
   --surface-low: #f2f4ef;
@@ -31,11 +32,11 @@ body, h1, p, dl, dd {
   margin: 0;
 }
 
-button, input {
+button, input, select {
   font: inherit;
 }
 
-:where(button, input):focus-visible {
+:where(a, button, input, select):focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }

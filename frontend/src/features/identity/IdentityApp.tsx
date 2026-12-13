@@ -1,22 +1,19 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { AccountSkeleton, AccountView } from "./AccountView";
+import { Brand } from "../../components/Brand";
+import { Toast } from "../../components/Toast";
+import type { ToastMessage } from "../../components/Toast";
+import { Workspace } from "../../components/Workspace";
+import { AccountSkeleton } from "./AccountView";
 import type { LoginCredentials } from "./api";
 import { SignInForm } from "./SignInForm";
 import { useIdentity } from "./useIdentity";
 import "./identity.css";
 
-type Toast = { tone: "success" | "error"; message: string };
-
 export function IdentityApp() {
   const identity = useIdentity();
-  const [toast, setToast] = useState<Toast | null>(null);
-
-  useEffect(() => {
-    if (!toast) return;
-    const timeout = window.setTimeout(() => setToast(null), 1000);
-    return () => window.clearTimeout(timeout);
-  }, [toast]);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const dismissToast = useCallback(() => setToast(null), []);
 
   async function signIn(credentials: LoginCredentials, remember: boolean) {
     const saved = await identity.signIn(credentials, remember);
@@ -27,39 +24,46 @@ export function IdentityApp() {
 
   function signOut() {
     identity.signOut();
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
     setToast({ tone: "success", message: "Đã đăng xuất." });
   }
 
   const showSignInTitle = identity.state.status === "signed-out" && !identity.loadingProfile;
   return (
-    <main className="identity-layout">
-      <IdentityCard title={showSignInTitle ? "Đăng nhập hệ thống" : "Tài khoản của bạn"}>
-        <IdentityContent identity={identity} onSignIn={signIn} onSignOut={signOut}
-          onError={(message) => setToast({ tone: "error", message })} />
-      </IdentityCard>
-      <div className="identity-toast-region" role="status" aria-atomic="true">
-        {toast && <div className={`identity-toast identity-toast--${toast.tone}`}>
-          <span aria-hidden="true">{toast.tone === "success" ? "✓" : "!"}</span>{toast.message}
-        </div>}
-      </div>
-    </main>
+    <>
+      {identity.state.status === "signed-in" ? (
+        <Workspace profile={identity.state.profile} accessToken={identity.state.session.accessToken}
+          onSignOut={signOut} onSessionExpired={identity.expireSession} onToast={setToast} />
+      ) : (
+        <main className="identity-layout">
+          <IdentityCard title={showSignInTitle ? "Đăng nhập hệ thống" : "Tài khoản của bạn"}>
+            <IdentityContent state={identity.state} loadingProfile={identity.loadingProfile}
+              retryRestore={identity.retryRestore} onSignIn={signIn} onSignOut={signOut}
+              onError={(message) => setToast({ tone: "error", message })} />
+          </IdentityCard>
+        </main>
+      )}
+      <Toast value={toast} onDismiss={dismissToast} />
+    </>
   );
 }
 
-function IdentityContent({ identity, onSignIn, onSignOut, onError }: {
-  identity: ReturnType<typeof useIdentity>;
+function IdentityContent({ state, loadingProfile, retryRestore, onSignIn, onSignOut, onError }: {
+  state: Exclude<ReturnType<typeof useIdentity>["state"], { status: "signed-in" }>;
+  loadingProfile: boolean;
+  retryRestore: () => void;
   onSignIn: (credentials: LoginCredentials, remember: boolean) => Promise<void>;
   onSignOut: () => void;
   onError: (message: string) => void;
 }) {
-  switch (identity.state.status) {
+  switch (state.status) {
     case "signed-out":
       return (
         <>
-          <div hidden={identity.loadingProfile}>
-            <SignInForm notice={identity.state.notice} onSignIn={onSignIn} onError={onError} />
+          <div hidden={loadingProfile}>
+            <SignInForm notice={state.notice} onSignIn={onSignIn} onError={onError} />
           </div>
-          {identity.loadingProfile && <AccountSkeleton />}
+          {loadingProfile && <AccountSkeleton />}
         </>
       );
     case "restoring":
@@ -70,7 +74,7 @@ function IdentityContent({ identity, onSignIn, onSignOut, onError }: {
           <p className="identity-notice identity-notice--error" role="alert">
             Không thể tải hồ sơ tài khoản. Kiểm tra kết nối với máy chủ rồi thử lại.
           </p>
-          <button className="identity-button identity-button--primary" type="button" onClick={identity.retryRestore}>
+          <button className="identity-button identity-button--primary" type="button" onClick={retryRestore}>
             Thử lại
           </button>
           <button className="identity-button identity-button--secondary" type="button" onClick={onSignOut}>
@@ -78,8 +82,6 @@ function IdentityContent({ identity, onSignIn, onSignOut, onError }: {
           </button>
         </div>
       );
-    case "signed-in":
-      return <AccountView profile={identity.state.profile} onSignOut={onSignOut} />;
   }
 }
 
@@ -90,10 +92,7 @@ function IdentityCard({ title, children }: { title: string; children: ReactNode 
   return (
     <section className="identity-card" aria-labelledby="identity-title">
       <header className="identity-header">
-        <div className="identity-brand">
-          <span className="identity-brand-mark" aria-hidden="true"><span /></span>
-          AdSync
-        </div>
+        <Brand />
         <h1 id="identity-title" ref={heading} tabIndex={-1}>{title}</h1>
       </header>
       {children}
