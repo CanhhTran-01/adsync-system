@@ -13,6 +13,7 @@ import com.adsync.content.application.MediaDownloads;
 import com.adsync.device.domain.Device;
 import com.adsync.device.domain.Device.ApprovalStatus;
 import com.adsync.device.domain.Device.CommandStatus;
+import com.adsync.device.domain.Device.MqttProvisioning;
 import com.adsync.identity.application.CurrentUser;
 import com.adsync.identity.domain.UserAccount.Role;
 import java.time.Duration;
@@ -108,6 +109,7 @@ class DevicePlaybackTest {
                     "Screen 1",
                     operatorId,
                     approvalStatus,
+                    MqttProvisioning.notRequested(),
                     seenAt,
                     null,
                     seenAt)));

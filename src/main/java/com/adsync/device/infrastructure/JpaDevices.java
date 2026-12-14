@@ -24,6 +24,20 @@ interface JpaDevices extends JpaRepository<DeviceEntity, UUID> {
   Page<DeviceEntity> findAllByOperatorUserIdIsNullAndApprovalStatus(
       ApprovalStatus approvalStatus, Pageable page);
 
+  @Query(
+      value =
+          """
+      select id
+      from devices
+      where approval_status = 'APPROVED'
+        and operator_user_id is not null
+        and mqtt_provisioning_status = 'PENDING'
+      order by reviewed_at nulls last, id
+      limit :batchSize
+      """,
+      nativeQuery = true)
+  List<UUID> findPendingMqttProvisioningIds(int batchSize);
+
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select d from DeviceEntity d where d.id = :id")
   Optional<DeviceEntity> lockById(UUID id);
@@ -57,7 +71,11 @@ interface JpaDevices extends JpaRepository<DeviceEntity, UUID> {
           """
       update devices
       set approval_status = :decision, reviewed_by = :reviewerId,
-        reviewed_at = :reviewedAt, updated_at = :reviewedAt
+        reviewed_at = :reviewedAt, updated_at = :reviewedAt,
+        mqtt_provisioning_status = case
+          when :decision = 'APPROVED' then 'PENDING'
+          else mqtt_provisioning_status
+        end
       where id in (:ids) and approval_status = 'PENDING'
       """,
       nativeQuery = true)

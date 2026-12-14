@@ -9,6 +9,7 @@ public record Device(
     String name,
     UUID operatorUserId,
     ApprovalStatus approvalStatus,
+    MqttProvisioning mqttProvisioning,
     Instant lastSeenAt,
     String softwareVersion,
     Instant createdAt) {
@@ -22,6 +23,19 @@ public record Device(
     PENDING,
     APPROVED,
     REJECTED
+  }
+
+  public record MqttProvisioning(MqttProvisioningStatus status, Instant provisionedAt) {
+    public static MqttProvisioning notRequested() {
+      return new MqttProvisioning(MqttProvisioningStatus.NOT_REQUESTED, null);
+    }
+  }
+
+  public enum MqttProvisioningStatus {
+    NOT_REQUESTED,
+    PENDING,
+    PROVISIONED,
+    FAILED
   }
 
   public record Heartbeat(UUID deviceId, Instant sentAt, String softwareVersion) {}

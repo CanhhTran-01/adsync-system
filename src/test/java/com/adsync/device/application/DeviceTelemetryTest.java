@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import com.adsync.device.domain.Device;
 import com.adsync.device.domain.Device.ApprovalStatus;
 import com.adsync.device.domain.Device.Heartbeat;
+import com.adsync.device.domain.Device.MqttProvisioning;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
@@ -27,7 +28,17 @@ class DeviceTelemetryTest {
     telemetry.record(heartbeat, now);
     verify(devices).recordHeartbeat(heartbeat, now);
 
-    var device = new Device(id, "screen", "Screen", null, ApprovalStatus.APPROVED, now, "1.0", now);
+    var device =
+        new Device(
+            id,
+            "screen",
+            "Screen",
+            null,
+            ApprovalStatus.APPROVED,
+            MqttProvisioning.notRequested(),
+            now,
+            "1.0",
+            now);
     assertThat(telemetry.status(device, now.plusSeconds(44))).isEqualTo(Device.Status.ONLINE);
     assertThat(telemetry.status(device, now.plusSeconds(45))).isEqualTo(Device.Status.OFFLINE);
   }
@@ -37,7 +48,17 @@ class DeviceTelemetryTest {
       value = ApprovalStatus.class,
       names = {"PENDING", "REJECTED"})
   void unapprovedDeviceIsOfflineEvenWithRecentHeartbeat(ApprovalStatus approvalStatus) {
-    var device = new Device(id, "screen", "Screen", null, approvalStatus, now, "1.0", now);
+    var device =
+        new Device(
+            id,
+            "screen",
+            "Screen",
+            null,
+            approvalStatus,
+            MqttProvisioning.notRequested(),
+            now,
+            "1.0",
+            now);
 
     assertThat(telemetry.status(device, now)).isEqualTo(Device.Status.OFFLINE);
   }

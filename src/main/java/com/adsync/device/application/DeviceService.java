@@ -4,6 +4,7 @@ import com.adsync.common.error.AppException;
 import com.adsync.common.error.ErrorCode;
 import com.adsync.device.domain.Device;
 import com.adsync.device.domain.Device.ApprovalStatus;
+import com.adsync.device.domain.Device.MqttProvisioning;
 import com.adsync.identity.application.CurrentUser;
 import com.adsync.identity.domain.UserAccount.Role;
 import java.time.Instant;
@@ -33,6 +34,7 @@ public class DeviceService {
             name.strip(),
             null,
             ApprovalStatus.APPROVED,
+            MqttProvisioning.notRequested(),
             null,
             null,
             Instant.now());

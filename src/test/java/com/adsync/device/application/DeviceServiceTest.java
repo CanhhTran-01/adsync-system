@@ -14,6 +14,7 @@ import com.adsync.common.error.AppException;
 import com.adsync.common.error.ErrorCode;
 import com.adsync.device.domain.Device;
 import com.adsync.device.domain.Device.ApprovalStatus;
+import com.adsync.device.domain.Device.MqttProvisioning;
 import com.adsync.identity.application.CurrentUser;
 import com.adsync.identity.domain.UserAccount.Role;
 import java.time.Instant;
@@ -45,6 +46,7 @@ class DeviceServiceTest {
     assertThat(device.name()).isEqualTo("Lobby screen");
     assertThat(device.operatorUserId()).isNull();
     assertThat(device.approvalStatus()).isEqualTo(ApprovalStatus.APPROVED);
+    assertThat(device.mqttProvisioning()).isEqualTo(MqttProvisioning.notRequested());
     verify(devices).addCatalogDevice(device);
   }
 
@@ -263,6 +265,7 @@ class DeviceServiceTest {
         "Lobby screen",
         user.id(),
         approvalStatus,
+        MqttProvisioning.notRequested(),
         null,
         null,
         Instant.now());
