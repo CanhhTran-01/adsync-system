@@ -1,0 +1,17 @@
+services:
+  mosquitto:
+    entrypoint: ["/bin/sh", "/mosquitto/config/start-dynamic.sh"]
+    command: []
+    environment:
+      ADSYNC_MQTT_PASSWORD: ${ADSYNC_MQTT_PASSWORD:?Set ADSYNC_MQTT_PASSWORD in .env}
+      ADSYNC_MQTT_PROVISIONER_PASSWORD: ${ADSYNC_MQTT_PROVISIONER_PASSWORD:?Set ADSYNC_MQTT_PROVISIONER_PASSWORD in .env}
+    ports: !override
+      - "127.0.0.1:${MQTT_PORT:-1883}:1883"
+      - "127.0.0.1:${MQTT_WS_PORT:-9002}:9002"
+    volumes: !override
+      - ./docker/mosquitto/mosquitto-dynamic.conf:/mosquitto/config/mosquitto-dynamic.conf:ro
+      - ./docker/mosquitto/start-dynamic.sh:/mosquitto/config/start-dynamic.sh:ro
+      - mosquitto-dynamic-data:/mosquitto/data
+
+volumes:
+  mosquitto-dynamic-data:

@@ -44,3 +44,5 @@ adsync:
     mqtt:
       broker-url: "tcp://${MQTT_BIND_ADDRESS:127.0.0.1}:${MQTT_PORT:1883}"
       password: "${ADSYNC_MQTT_PASSWORD:}"
+      provisioner-url: "tcp://127.0.0.1:${MQTT_PORT:1883}"
+      provisioner-password: "${ADSYNC_MQTT_PROVISIONER_PASSWORD:}"

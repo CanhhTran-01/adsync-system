@@ -111,6 +111,16 @@ The device receives `commandId`, `deviceId`, `issuedAt`, `expiresAt` and a `payl
 
 `PLAY` supports ready media, including short MP4 videos. The device player supplies codec support. The backend supplies the original uploaded file through a temporary URL.
 
+## Run Mosquitto with Dynamic Security for development
+
+Set distinct values for `ADSYNC_MQTT_PASSWORD` and `ADSYNC_MQTT_PROVISIONER_PASSWORD` in `.env`, then start the broker with the development override.
+
+```powershell
+docker compose -f compose.yaml -f compose.mqtt-dynamic.yaml up -d --wait mosquitto
+```
+
+On first startup, the broker initializes `adsync-backend` for command and telemetry topics and `adsync-provisioner` for the Dynamic Security control API. The override publishes MQTT and WebSocket ports on loopback and persists the broker accounts in `mosquitto-dynamic-data`. The Java provisioning client creates a separate role for each device with permissions on its own heartbeat, acknowledgement and command topics. An existing role must have the expected permissions before the client assigns it to the account. The backend's automatic provisioning step is still pending.
+
 ## Run the browser Simulator
 
 The [`simulator/` demo](simulator/README.md) plays images and short videos using the same MQTT commands as a device. With Spring Boot running, open `http://localhost:8083/simulator/index.html`. The page uses static HTML, JavaScript and CSS, and connects to Mosquitto over `ws://127.0.0.1:9002/mqtt` by default.
