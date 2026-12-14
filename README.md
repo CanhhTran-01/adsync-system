@@ -27,7 +27,7 @@ The first Compose run builds MinIO from its pinned Community Edition source rele
 | MinIO Console | `http://127.0.0.1:9001` |
 | Mosquitto (MQTT 3.1.1) | `tcp://127.0.0.1:1883` |
 
-Use the `MINIO_ROOT_USER` and `MINIO_ROOT_PASSWORD` values from `.env` to sign into the console. Mosquitto accepts anonymous connections for the local Simulator. Compose binds all published ports to `127.0.0.1`. Change the corresponding port in `.env` if a service port is already in use.
+Use the `MINIO_ROOT_USER` and `MINIO_ROOT_PASSWORD` values from `.env` to sign into the console. Mosquitto requires credentials. Compose binds published ports to `127.0.0.1` by default. Change the corresponding port in `.env` if a service port is already in use.
 
 ## Sign in to the backend
 
@@ -86,6 +86,32 @@ Invoke-RestMethod -Uri $playlistUrl -Headers $headers
 ```
 
 Signed-in users can list playlists at `GET /api/v1/playlists?page=0&size=20` and open details. Details include the `playlist` metadata and its ordered `items`. Administrators can append `READY` media, remove a playlist item, or send all current `itemIds` in the desired order to `PATCH /api/v1/playlists/{playlistId}/items/reorder`. Positions start at 1 and remain contiguous after a removal. Reusing media creates a separate playlist item each time.
+
+## Register a device and send a playback command
+
+An `ADMIN` provisions `USER` accounts and assigns devices to them. The assigned `USER` can issue `PLAY` and read the device status and command result. The administrator can inspect any device and its command results.
+
+1. As `ADMIN`, call `POST /api/v1/users` with `email`, `displayName` and `password` to provision a `USER`. Sign in with that account to get its operator token. If a `USER` account already exists, use its ID.
+2. As `ADMIN`, call `POST /api/v1/devices/register` with `deviceCode`, `name` and `operatorUserId`. Keep the returned `deviceId`. To assign an existing device later, send `{"operatorUserId":"<user-id>"}` to `PUT /api/v1/devices/{deviceId}/operator`.
+3. Provision two Mosquitto accounts using distinct passwords. The backend username is `adsync-backend`. The device uses its registration UUID as the MQTT username. The commands prompt for each password. Restart the broker to load the updated password file.
+
+   ```powershell
+   docker compose exec -u mosquitto mosquitto mosquitto_passwd /mosquitto/data/passwords adsync-backend
+   docker compose exec -u mosquitto mosquitto mosquitto_passwd /mosquitto/data/passwords $deviceId
+   docker compose restart mosquitto
+   ```
+
+4. Set `ADSYNC_MQTT_PASSWORD` in `.env` to the backend password and restart Spring Boot. For a device on another machine, set `MQTT_BIND_ADDRESS` and `MINIO_API_BIND_ADDRESS` to the backend host's LAN IP in `.env`. Set `ADSYNC_MEDIA_DOWNLOAD_ENDPOINT` to the MinIO URL reachable by the device, for example `http://192.168.1.10:9000`. Recreate the Compose services with `docker compose up -d --wait` after changing bindings. The MQTT and MinIO listeners use plaintext in this local configuration and belong on a trusted LAN.
+5. Connect the device using MQTT 3.1.1 and its MQTT account. Subscribe with QoS 1 to `adsync/devices/{deviceId}/commands`. Publish a non-retained heartbeat every 10–15 seconds to `adsync/devices/{deviceId}/heartbeat`, for example `{"deviceId":"<device-id>","sentAt":"<current UTC ISO-8601 time>","softwareVersion":"1.0"}`. The backend reports `ONLINE` for 45 seconds after the last accepted heartbeat. Use `GET /api/v1/devices/{deviceId}` to inspect status.
+6. As the assigned `USER`, send `{"type":"PLAY","mediaId":"<ready-media-id>"}` to `POST /api/v1/devices/{deviceId}/commands`. Poll the URL in the `202 Accepted` response's `Location` header to inspect command status.
+
+The device receives `commandId`, `deviceId`, `issuedAt`, `expiresAt` and a `payload` with `mediaId`, `downloadUrl`, `checksumSha256` and `mediaType`. Download over HTTP, verify SHA-256 before playback, respect `expiresAt`, and deduplicate by `commandId`. A retry has the same `commandId` and a fresh download URL. Send a non-retained application ACK with `commandId`, `deviceId` and `status` to `adsync/devices/{deviceId}/acknowledgements` at QoS 1. Use `SUCCEEDED` when the player has started playback or `FAILED` when playback could not start. When receiving a duplicate, resubmit the previous result. The backend reports `ACKNOWLEDGED` on `SUCCEEDED`. It sends at most three times and closes unconfirmed commands after the retry window or expiry.
+
+`PLAY` supports ready media, including short MP4 videos. The device player supplies codec support. The backend supplies the original uploaded file through a temporary URL.
+
+## Run the browser Simulator
+
+The [`simulator/` demo](simulator/README.md) plays images and short videos using the same MQTT commands as a device. With Spring Boot running, open `http://localhost:8083/simulator/index.html`. The page uses static HTML, JavaScript and CSS, and connects to Mosquitto over `ws://127.0.0.1:9002/mqtt` by default.
 
 ## Run the frontend
 
