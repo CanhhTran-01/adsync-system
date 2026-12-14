@@ -39,6 +39,10 @@ class IdentitySecurityConfiguration {
                 authorize
                     .dispatcherTypeMatchers(DispatcherType.ERROR)
                     .permitAll()
+                    .requestMatchers(HttpMethod.GET, "/simulator/**")
+                    .permitAll()
+                    .requestMatchers(HttpMethod.HEAD, "/simulator/**")
+                    .permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/v1/auth/login")
                     .permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/v1/users/me")
@@ -63,6 +67,18 @@ class IdentitySecurityConfiguration {
                     .requestMatchers(
                         HttpMethod.DELETE, "/api/v1/playlists/{playlistId}/items/{itemId}")
                     .hasRole("ADMIN")
+                    .requestMatchers(HttpMethod.POST, "/api/v1/devices/register")
+                    .hasRole("ADMIN")
+                    .requestMatchers(HttpMethod.PUT, "/api/v1/devices/{deviceId}/operator")
+                    .hasRole("ADMIN")
+                    .requestMatchers(HttpMethod.POST, "/api/v1/devices/{deviceId}/commands")
+                    .hasRole("USER")
+                    .requestMatchers(
+                        HttpMethod.GET,
+                        "/api/v1/devices",
+                        "/api/v1/devices/{deviceId}",
+                        "/api/v1/devices/{deviceId}/commands/{commandId}")
+                    .authenticated()
                     .anyRequest()
                     .denyAll())
         .exceptionHandling(

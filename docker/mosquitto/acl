@@ -1,0 +1,8 @@
+user adsync-backend
+topic write adsync/devices/+/commands
+topic read adsync/devices/+/heartbeat
+topic read adsync/devices/+/acknowledgements
+
+pattern read adsync/devices/%u/commands
+pattern write adsync/devices/%u/heartbeat
+pattern write adsync/devices/%u/acknowledgements

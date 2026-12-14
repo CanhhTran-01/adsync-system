@@ -31,15 +31,23 @@ public enum ErrorCode {
       HttpStatus.SERVICE_UNAVAILABLE),
   MEDIA_UPLOAD_FAILED(
       "MEDIA_UPLOAD_FAILED", "Media upload failed", HttpStatus.INTERNAL_SERVER_ERROR),
-  MEDIA_NOT_READY(
-      "MEDIA_NOT_READY", "Only ready media can be added to playlists", HttpStatus.CONFLICT),
+  MEDIA_NOT_READY("MEDIA_NOT_READY", "Media asset is not ready", HttpStatus.CONFLICT),
   PLAYLIST_NOT_FOUND("PLAYLIST_NOT_FOUND", "Playlist was not found", HttpStatus.NOT_FOUND),
   PLAYLIST_ITEM_NOT_FOUND(
       "PLAYLIST_ITEM_NOT_FOUND", "Item was not found in the playlist", HttpStatus.NOT_FOUND),
   INVALID_PLAYLIST_ORDER(
       "INVALID_PLAYLIST_ORDER",
       "Order must contain every current playlist item exactly once",
-      HttpStatus.BAD_REQUEST);
+      HttpStatus.BAD_REQUEST),
+  DEVICE_NOT_FOUND("DEVICE_NOT_FOUND", "Device was not found", HttpStatus.NOT_FOUND),
+  DEVICE_OFFLINE("DEVICE_OFFLINE", "Device is offline", HttpStatus.CONFLICT),
+  DEVICE_CODE_EXISTS(
+      "DEVICE_CODE_EXISTS", "Device code is already registered", HttpStatus.CONFLICT),
+  INVALID_DEVICE_OPERATOR(
+      "INVALID_DEVICE_OPERATOR", "Operator must be an active USER account", HttpStatus.BAD_REQUEST),
+  USER_EMAIL_EXISTS("USER_EMAIL_EXISTS", "Email is already registered", HttpStatus.CONFLICT),
+  DEVICE_COMMAND_NOT_FOUND(
+      "DEVICE_COMMAND_NOT_FOUND", "Device command was not found", HttpStatus.NOT_FOUND);
 
   private final String code;
   private final String message;

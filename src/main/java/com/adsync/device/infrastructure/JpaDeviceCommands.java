@@ -1,0 +1,43 @@
+package com.adsync.device.infrastructure;
+
+import jakarta.persistence.LockModeType;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+
+interface JpaDeviceCommands extends JpaRepository<DeviceCommandEntity, UUID> {
+  Optional<DeviceCommandEntity> findByDeviceIdAndId(UUID deviceId, UUID id);
+
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("select c from DeviceCommandEntity c where c.deviceId = :deviceId and c.id = :id")
+  Optional<DeviceCommandEntity> lockByDeviceIdAndId(UUID deviceId, UUID id);
+
+  @Query(
+      value =
+          """
+      select * from device_commands
+      where status in ('PENDING', 'SENT') and next_attempt_at <= :now
+        and expires_at > :now and attempt_count < :maxAttempts
+      order by next_attempt_at, id limit 1 for update skip locked
+      """,
+      nativeQuery = true)
+  Optional<DeviceCommandEntity> lockNext(Instant now, int maxAttempts);
+
+  @Modifying
+  @Query(
+      value =
+          """
+      update device_commands
+      set status = case when expires_at <= :now then 'EXPIRED' else 'FAILED' end,
+          last_error = case when expires_at <= :now then 'COMMAND_EXPIRED' else 'ACK_TIMEOUT' end,
+          updated_at = :now
+      where status in ('PENDING', 'SENT')
+        and (expires_at <= :now or (attempt_count >= :maxAttempts and next_attempt_at <= :now))
+      """,
+      nativeQuery = true)
+  void expireOrFail(Instant now, int maxAttempts);
+}

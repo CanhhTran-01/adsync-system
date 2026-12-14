@@ -9,4 +9,6 @@ public interface UserAccounts {
   Optional<UserAccount> findAccountById(UUID id);
 
   void insertInitialAdmin(UUID id, String email, String passwordHash);
+
+  int insertUser(UUID id, String email, String passwordHash, String displayName);
 }
