@@ -40,11 +40,14 @@ public enum ErrorCode {
       "Order must contain every current playlist item exactly once",
       HttpStatus.BAD_REQUEST),
   DEVICE_NOT_FOUND("DEVICE_NOT_FOUND", "Device was not found", HttpStatus.NOT_FOUND),
+  DEVICE_NOT_APPROVED("DEVICE_NOT_APPROVED", "Device is not approved", HttpStatus.CONFLICT),
+  DEVICE_REGISTRATION_NOT_PENDING(
+      "DEVICE_REGISTRATION_NOT_PENDING", "Device registration is not pending", HttpStatus.CONFLICT),
   DEVICE_OFFLINE("DEVICE_OFFLINE", "Device is offline", HttpStatus.CONFLICT),
+  DEVICE_NOT_AVAILABLE(
+      "DEVICE_NOT_AVAILABLE", "Device is not available for registration", HttpStatus.CONFLICT),
   DEVICE_CODE_EXISTS(
       "DEVICE_CODE_EXISTS", "Device code is already registered", HttpStatus.CONFLICT),
-  INVALID_DEVICE_OPERATOR(
-      "INVALID_DEVICE_OPERATOR", "Operator must be an active USER account", HttpStatus.BAD_REQUEST),
   USER_EMAIL_EXISTS("USER_EMAIL_EXISTS", "Email is already registered", HttpStatus.CONFLICT),
   DEVICE_COMMAND_NOT_FOUND(
       "DEVICE_COMMAND_NOT_FOUND", "Device command was not found", HttpStatus.NOT_FOUND);

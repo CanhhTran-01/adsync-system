@@ -4,6 +4,7 @@ import com.adsync.common.error.AppException;
 import com.adsync.common.error.ErrorCode;
 import com.adsync.content.application.MediaDownloads;
 import com.adsync.device.domain.Device;
+import com.adsync.device.domain.Device.ApprovalStatus;
 import com.adsync.device.domain.Device.Command;
 import com.adsync.device.domain.Device.CommandStatus;
 import com.adsync.device.domain.Device.Play;
@@ -35,6 +36,9 @@ public class DevicePlayback {
             .findForUpdate(deviceId)
             .filter(candidate -> user.id().equals(candidate.operatorUserId()))
             .orElseThrow(() -> new AppException(ErrorCode.DEVICE_NOT_FOUND));
+    if (device.approvalStatus() != ApprovalStatus.APPROVED) {
+      throw new AppException(ErrorCode.DEVICE_NOT_APPROVED);
+    }
     Instant now = Instant.now();
     if (telemetry.status(device, now) == Device.Status.OFFLINE) {
       throw new AppException(ErrorCode.DEVICE_OFFLINE);

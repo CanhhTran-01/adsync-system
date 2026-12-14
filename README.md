@@ -89,10 +89,12 @@ Signed-in users can list playlists at `GET /api/v1/playlists?page=0&size=20` and
 
 ## Register a device and send a playback command
 
-An `ADMIN` provisions `USER` accounts and assigns devices to them. The assigned `USER` can issue `PLAY` and read the device status and command result. The administrator can inspect any device and its command results.
+An `ADMIN` provisions `USER` accounts. A `USER` can submit a device registration and track its approval status. The assigned `USER` can issue `PLAY` for approved devices. The administrator can inspect any device and its command results.
+
+As `ADMIN`, add a device to the catalog with `POST /api/v1/devices/catalog` and `{"deviceCode":"screen-01","name":"Lobby screen"}`. A `USER` can browse the catalog with `GET /api/v1/devices/available?page=0&size=20`. The response contains the IDs, codes, and names of available devices.
 
 1. As `ADMIN`, call `POST /api/v1/users` with `email`, `displayName` and `password` to provision a `USER`. Sign in with that account to get its operator token. If a `USER` account already exists, use its ID.
-2. As `ADMIN`, call `POST /api/v1/devices/register` with `deviceCode`, `name` and `operatorUserId`. Keep the returned `deviceId`. To assign an existing device later, send `{"operatorUserId":"<user-id>"}` to `PUT /api/v1/devices/{deviceId}/operator`.
+2. As `USER`, select a catalog device and call `POST /api/v1/devices/register` with `{"deviceId":"<device-id>"}`. The response shows the device reserved for your account with `approvalStatus: PENDING`. As `ADMIN`, list pending requests with `GET /api/v1/devices?approvalStatus=PENDING`, then call `POST /api/v1/devices/approve` to approve requests or `POST /api/v1/devices/reject` to reject them. Both accept `{"deviceIds":["<device-id>"]}` with one or more IDs and return the reviewed devices.
 3. Provision two Mosquitto accounts using distinct passwords. The backend username is `adsync-backend`. The device uses its registration UUID as the MQTT username. The commands prompt for each password. Restart the broker to load the updated password file.
 
    ```powershell
@@ -102,7 +104,7 @@ An `ADMIN` provisions `USER` accounts and assigns devices to them. The assigned 
    ```
 
 4. Set `ADSYNC_MQTT_PASSWORD` in `.env` to the backend password and restart Spring Boot. For a device on another machine, set `MQTT_BIND_ADDRESS` and `MINIO_API_BIND_ADDRESS` to the backend host's LAN IP in `.env`. Set `ADSYNC_MEDIA_DOWNLOAD_ENDPOINT` to the MinIO URL reachable by the device, for example `http://192.168.1.10:9000`. Recreate the Compose services with `docker compose up -d --wait` after changing bindings. The MQTT and MinIO listeners use plaintext in this local configuration and belong on a trusted LAN.
-5. Connect the device using MQTT 3.1.1 and its MQTT account. Subscribe with QoS 1 to `adsync/devices/{deviceId}/commands`. Publish a non-retained heartbeat every 10–15 seconds to `adsync/devices/{deviceId}/heartbeat`, for example `{"deviceId":"<device-id>","sentAt":"<current UTC ISO-8601 time>","softwareVersion":"1.0"}`. The backend reports `ONLINE` for 45 seconds after the last accepted heartbeat. Use `GET /api/v1/devices/{deviceId}` to inspect status.
+5. Connect the device using MQTT 3.1.1 and its MQTT account. Subscribe with QoS 1 to `adsync/devices/{deviceId}/commands`. Publish a non-retained heartbeat every 10–15 seconds to `adsync/devices/{deviceId}/heartbeat`, for example `{"deviceId":"<device-id>","sentAt":"<current UTC ISO-8601 time>","softwareVersion":"1.0"}`. The backend records heartbeats for `APPROVED` devices and reports `ONLINE` for 45 seconds after the last accepted heartbeat. Use `GET /api/v1/devices/{deviceId}` to inspect status.
 6. As the assigned `USER`, send `{"type":"PLAY","mediaId":"<ready-media-id>"}` to `POST /api/v1/devices/{deviceId}/commands`. Poll the URL in the `202 Accepted` response's `Location` header to inspect command status.
 
 The device receives `commandId`, `deviceId`, `issuedAt`, `expiresAt` and a `payload` with `mediaId`, `downloadUrl`, `checksumSha256` and `mediaType`. Download over HTTP, verify SHA-256 before playback, respect `expiresAt`, and deduplicate by `commandId`. A retry has the same `commandId` and a fresh download URL. Send a non-retained application ACK with `commandId`, `deviceId` and `status` to `adsync/devices/{deviceId}/acknowledgements` at QoS 1. Use `SUCCEEDED` when the player has started playback or `FAILED` when playback could not start. When receiving a duplicate, resubmit the previous result. The backend reports `ACKNOWLEDGED` on `SUCCEEDED`. It sends at most three times and closes unconfirmed commands after the retry window or expiry.

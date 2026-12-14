@@ -3,12 +3,15 @@ package com.adsync.device.application;
 import com.adsync.common.error.AppException;
 import com.adsync.common.error.ErrorCode;
 import com.adsync.device.domain.Device;
+import com.adsync.device.domain.Device.ApprovalStatus;
 import com.adsync.identity.application.CurrentUser;
-import com.adsync.identity.application.UserProvisioning;
 import com.adsync.identity.domain.UserAccount.Role;
 import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -19,32 +22,78 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class DeviceService {
   private final Devices devices;
-  private final UserProvisioning users;
 
-  public Device register(CurrentUser user, String code, String name, UUID operatorId) {
+  @Transactional
+  public Device addCatalogDevice(CurrentUser user, String code, String name) {
     requireAdmin(user);
-    if (operatorId != null) {
-      users.requireActiveOperator(operatorId);
-    }
     var device =
         new Device(
             UUID.randomUUID(),
             code.toLowerCase(Locale.ROOT),
             name.strip(),
-            operatorId,
+            null,
+            ApprovalStatus.APPROVED,
             null,
             null,
             Instant.now());
-    if (!devices.register(device)) {
+    if (!devices.addCatalogDevice(device)) {
       throw new AppException(ErrorCode.DEVICE_CODE_EXISTS);
     }
     return device;
   }
 
-  public Page<Device> list(CurrentUser user, Pageable page) {
+  @Transactional
+  public Device register(CurrentUser user, UUID deviceId) {
+    requireUser(user);
+    devices.reserveAvailable(deviceId, user.id(), Instant.now());
+
+    // Đọc kết quả giữ chỗ để xử lý cả yêu cầu gửi lại và yêu cầu trùng giữa các đại lý.
+    Device device =
+        devices.find(deviceId).orElseThrow(() -> new AppException(ErrorCode.DEVICE_NOT_FOUND));
+    if (!user.id().equals(device.operatorUserId())
+        || device.approvalStatus() == ApprovalStatus.REJECTED) {
+      throw new AppException(ErrorCode.DEVICE_NOT_AVAILABLE);
+    }
+    return device;
+  }
+
+  @Transactional
+  public List<Device> approve(CurrentUser user, List<UUID> deviceIds) {
+    return review(user, deviceIds, ApprovalStatus.APPROVED);
+  }
+
+  @Transactional
+  public List<Device> reject(CurrentUser user, List<UUID> deviceIds) {
+    return review(user, deviceIds, ApprovalStatus.REJECTED);
+  }
+
+  private List<Device> review(CurrentUser user, List<UUID> deviceIds, ApprovalStatus decision) {
+    requireAdmin(user);
+    List<UUID> ids = deviceIds.stream().distinct().toList();
+    devices.reviewPending(ids, decision, user.id(), Instant.now());
+
+    // Kiểm tra toàn bộ kết quả trong cùng giao dịch để hoàn tác nếu có yêu cầu không hợp lệ.
+    var devicesById =
+        devices.findAllById(ids).stream()
+            .collect(Collectors.toMap(Device::id, Function.identity()));
+    if (devicesById.size() != ids.size()) {
+      throw new AppException(ErrorCode.DEVICE_NOT_FOUND);
+    }
+    if (devicesById.values().stream().anyMatch(device -> device.approvalStatus() != decision)) {
+      throw new AppException(ErrorCode.DEVICE_REGISTRATION_NOT_PENDING);
+    }
+    return ids.stream().map(devicesById::get).toList();
+  }
+
+  public Page<Device> list(CurrentUser user, ApprovalStatus approvalStatus, Pageable page) {
     return user.role() == Role.ADMIN
-        ? devices.list(page)
-        : devices.listForOperator(user.id(), page);
+        ? devices.list(approvalStatus, page)
+        : devices.listForOperator(user.id(), approvalStatus, page);
+  }
+
+  public Page<Device> listAvailable(CurrentUser user, Pageable page) {
+    requireUser(user);
+    return devices.listAvailable(page);
   }
 
   public Device get(CurrentUser user, UUID id) {
@@ -56,17 +105,14 @@ public class DeviceService {
     return device;
   }
 
-  @Transactional
-  public Device assign(CurrentUser user, UUID id, UUID operatorId) {
-    requireAdmin(user);
-    devices.findForUpdate(id).orElseThrow(() -> new AppException(ErrorCode.DEVICE_NOT_FOUND));
-    users.requireActiveOperator(operatorId);
-    devices.assignOperator(id, operatorId, Instant.now());
-    return get(user, id);
-  }
-
   private static void requireAdmin(CurrentUser user) {
     if (user.role() != Role.ADMIN) {
+      throw new AppException(ErrorCode.FORBIDDEN);
+    }
+  }
+
+  private static void requireUser(CurrentUser user) {
+    if (user.role() != Role.USER) {
       throw new AppException(ErrorCode.FORBIDDEN);
     }
   }

@@ -5,7 +5,7 @@ Simulator chạy trên trình duyệt và nhận lệnh MQTT `PLAY` như một t
 ## Chuẩn bị
 
 1. Từ root, chạy `docker compose up -d --wait` và khởi động Spring Boot. Mosquitto cung cấp WebSocket tại `ws://127.0.0.1:9002/mqtt` theo mặc định. Có thể đổi cổng qua `MQTT_WS_PORT` và nhập lại địa chỉ tương ứng trong Simulator.
-2. Tạo tài khoản `USER`, đăng ký và gán một thiết bị, rồi cấp mật khẩu MQTT theo [hướng dẫn tích hợp thiết bị](../README.md#register-a-device-and-send-a-playback-command). Lưu lại UUID thiết bị và mật khẩu MQTT riêng của nó.
+2. Dùng một thiết bị `APPROVED` đã gán cho tài khoản `USER` và cấp mật khẩu MQTT theo [hướng dẫn tích hợp thiết bị](../README.md#register-a-device-and-send-a-playback-command). Lưu lại UUID thiết bị và mật khẩu MQTT riêng của nó.
 3. Tải một ảnh hoặc video MP4 mã hóa H.264 lên thư viện để có media ở trạng thái `READY`.
 
 ## Chạy demo

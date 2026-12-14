@@ -68,10 +68,16 @@ class IdentitySecurityConfiguration {
                         HttpMethod.DELETE, "/api/v1/playlists/{playlistId}/items/{itemId}")
                     .hasRole("ADMIN")
                     .requestMatchers(HttpMethod.POST, "/api/v1/devices/register")
-                    .hasRole("ADMIN")
-                    .requestMatchers(HttpMethod.PUT, "/api/v1/devices/{deviceId}/operator")
+                    .hasRole("USER")
+                    .requestMatchers(
+                        HttpMethod.POST,
+                        "/api/v1/devices/catalog",
+                        "/api/v1/devices/approve",
+                        "/api/v1/devices/reject")
                     .hasRole("ADMIN")
                     .requestMatchers(HttpMethod.POST, "/api/v1/devices/{deviceId}/commands")
+                    .hasRole("USER")
+                    .requestMatchers(HttpMethod.GET, "/api/v1/devices/available")
                     .hasRole("USER")
                     .requestMatchers(
                         HttpMethod.GET,

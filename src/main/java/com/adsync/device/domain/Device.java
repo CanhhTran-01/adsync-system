@@ -8,6 +8,7 @@ public record Device(
     String code,
     String name,
     UUID operatorUserId,
+    ApprovalStatus approvalStatus,
     Instant lastSeenAt,
     String softwareVersion,
     Instant createdAt) {
@@ -15,6 +16,12 @@ public record Device(
   public enum Status {
     ONLINE,
     OFFLINE
+  }
+
+  public enum ApprovalStatus {
+    PENDING,
+    APPROVED,
+    REJECTED
   }
 
   public record Heartbeat(UUID deviceId, Instant sentAt, String softwareVersion) {}

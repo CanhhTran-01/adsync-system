@@ -28,11 +28,4 @@ public class UserProvisioning {
     }
     return new CurrentUser(id, normalizedEmail, name, Role.USER);
   }
-
-  public void requireActiveOperator(UUID id) {
-    users
-        .findAccountById(id)
-        .filter(user -> user.enabled() && user.role() == Role.USER)
-        .orElseThrow(() -> new AppException(ErrorCode.INVALID_DEVICE_OPERATOR));
-  }
 }

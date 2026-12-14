@@ -11,6 +11,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -19,6 +20,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
@@ -26,7 +28,6 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -40,42 +41,59 @@ class DeviceController {
   private final DeviceTelemetry telemetry;
   private final DevicePlayback playback;
 
-  @PostMapping("/register")
-  ResponseEntity<DeviceResponse> register(
-      @AuthenticationPrincipal CurrentUser user, @Valid @RequestBody RegisterDevice request) {
-    Device device =
-        devices.register(user, request.deviceCode(), request.name(), request.operatorUserId());
+  @PostMapping("/catalog")
+  ResponseEntity<DeviceResponse> addCatalogDevice(
+      @AuthenticationPrincipal CurrentUser user, @Valid @RequestBody AddCatalogDevice request) {
+    Device device = devices.addCatalogDevice(user, request.deviceCode(), request.name());
     return ResponseEntity.created(URI.create("/api/v1/devices/" + device.id()))
         .body(deviceResponse(device, Instant.now()));
   }
 
+  @PostMapping("/register")
+  DeviceResponse register(
+      @AuthenticationPrincipal CurrentUser user, @Valid @RequestBody RegisterDevice request) {
+    return deviceResponse(devices.register(user, request.deviceId()), Instant.now());
+  }
+
+  @PostMapping("/approve")
+  List<DeviceResponse> approve(
+      @AuthenticationPrincipal CurrentUser user, @Valid @RequestBody ReviewRequest request) {
+    return deviceResponses(devices.approve(user, request.deviceIds()));
+  }
+
+  @PostMapping("/reject")
+  List<DeviceResponse> reject(
+      @AuthenticationPrincipal CurrentUser user, @Valid @RequestBody ReviewRequest request) {
+    return deviceResponses(devices.reject(user, request.deviceIds()));
+  }
+
   @GetMapping
-  DevicePage list(
+  DevicePage<DeviceResponse> list(
       @AuthenticationPrincipal CurrentUser user,
+      @RequestParam(required = false) Device.ApprovalStatus approvalStatus,
       @RequestParam(defaultValue = "0") @Min(0) @Max(100_000) int page,
       @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
     var query = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
-    var results = devices.list(user, query);
+    var results = devices.list(user, approvalStatus, query);
     Instant now = Instant.now();
-    return new DevicePage(
-        results.map(device -> deviceResponse(device, now)).getContent(),
-        results.getNumber(),
-        results.getSize(),
-        results.getTotalElements(),
-        results.getTotalPages());
+    return DevicePage.from(results.map(device -> deviceResponse(device, now)));
+  }
+
+  @GetMapping("/available")
+  DevicePage<AvailableDeviceResponse> listAvailable(
+      @AuthenticationPrincipal CurrentUser user,
+      @RequestParam(defaultValue = "0") @Min(0) @Max(100_000) int page,
+      @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+    var query = PageRequest.of(page, size, Sort.by("code"));
+    var results = devices.listAvailable(user, query);
+    return DevicePage.from(
+        results.map(
+            device -> new AvailableDeviceResponse(device.id(), device.code(), device.name())));
   }
 
   @GetMapping("/{deviceId}")
   DeviceResponse get(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID deviceId) {
     return deviceResponse(devices.get(user, deviceId), Instant.now());
-  }
-
-  @PutMapping("/{deviceId}/operator")
-  DeviceResponse assign(
-      @AuthenticationPrincipal CurrentUser user,
-      @PathVariable UUID deviceId,
-      @Valid @RequestBody AssignOperator request) {
-    return deviceResponse(devices.assign(user, deviceId, request.operatorUserId()), Instant.now());
   }
 
   @PostMapping("/{deviceId}/commands")
@@ -97,24 +115,31 @@ class DeviceController {
     return CommandResponse.from(playback.get(user, deviceId, commandId));
   }
 
+  private List<DeviceResponse> deviceResponses(List<Device> reviewed) {
+    Instant now = Instant.now();
+    return reviewed.stream().map(device -> deviceResponse(device, now)).toList();
+  }
+
   private DeviceResponse deviceResponse(Device device, Instant now) {
     return new DeviceResponse(
         device.id(),
         device.code(),
         device.name(),
         device.operatorUserId(),
+        device.approvalStatus(),
         telemetry.status(device, now),
         device.lastSeenAt(),
         device.softwareVersion(),
         device.createdAt());
   }
 
-  record RegisterDevice(
+  record AddCatalogDevice(
       @NotBlank @Pattern(regexp = "[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}") String deviceCode,
-      @NotBlank @Size(max = 255) String name,
-      UUID operatorUserId) {}
+      @NotBlank @Size(max = 255) String name) {}
 
-  record AssignOperator(@NotNull UUID operatorUserId) {}
+  record RegisterDevice(@NotNull UUID deviceId) {}
+
+  record ReviewRequest(@NotEmpty List<@NotNull UUID> deviceIds) {}
 
   enum CommandType {
     PLAY
@@ -127,13 +152,24 @@ class DeviceController {
       String deviceCode,
       String name,
       UUID operatorUserId,
+      Device.ApprovalStatus approvalStatus,
       Device.Status status,
       Instant lastSeenAt,
       String softwareVersion,
       Instant createdAt) {}
 
-  record DevicePage(
-      List<DeviceResponse> items, int page, int size, long totalElements, int totalPages) {}
+  record AvailableDeviceResponse(UUID deviceId, String deviceCode, String name) {}
+
+  record DevicePage<T>(List<T> items, int page, int size, long totalElements, int totalPages) {
+    static <T> DevicePage<T> from(Page<T> results) {
+      return new DevicePage<>(
+          results.getContent(),
+          results.getNumber(),
+          results.getSize(),
+          results.getTotalElements(),
+          results.getTotalPages());
+    }
+  }
 
   record CommandResponse(
       UUID commandId,

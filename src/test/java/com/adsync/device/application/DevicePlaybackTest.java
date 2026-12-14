@@ -11,6 +11,7 @@ import com.adsync.common.error.AppException;
 import com.adsync.common.error.ErrorCode;
 import com.adsync.content.application.MediaDownloads;
 import com.adsync.device.domain.Device;
+import com.adsync.device.domain.Device.ApprovalStatus;
 import com.adsync.device.domain.Device.CommandStatus;
 import com.adsync.identity.application.CurrentUser;
 import com.adsync.identity.domain.UserAccount.Role;
@@ -19,6 +20,8 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 class DevicePlaybackTest {
   private final Devices devices = mock(Devices.class);
@@ -38,7 +41,7 @@ class DevicePlaybackTest {
 
   @Test
   void assignedUserQueuesReadyMedia() {
-    registeredTo(operator.id(), Instant.now());
+    registeredTo(operator.id(), ApprovalStatus.APPROVED, Instant.now());
 
     var command = playback.play(operator, deviceId, mediaId);
 
@@ -61,7 +64,7 @@ class DevicePlaybackTest {
 
   @Test
   void otherUserCannotControlTheDevice() {
-    registeredTo(UUID.randomUUID(), Instant.now());
+    registeredTo(UUID.randomUUID(), ApprovalStatus.APPROVED, Instant.now());
 
     assertThatThrownBy(() -> playback.play(operator, deviceId, mediaId))
         .isInstanceOfSatisfying(
@@ -70,9 +73,23 @@ class DevicePlaybackTest {
     verifyNoInteractions(media, commands);
   }
 
+  @ParameterizedTest
+  @EnumSource(
+      value = ApprovalStatus.class,
+      names = {"PENDING", "REJECTED"})
+  void unapprovedDeviceDoesNotQueueCommands(ApprovalStatus approvalStatus) {
+    registeredTo(operator.id(), approvalStatus, Instant.now());
+
+    assertThatThrownBy(() -> playback.play(operator, deviceId, mediaId))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.DEVICE_NOT_APPROVED));
+    verifyNoInteractions(media, commands);
+  }
+
   @Test
   void offlineDeviceDoesNotQueueCommands() {
-    registeredTo(operator.id(), Instant.now().minusSeconds(60));
+    registeredTo(operator.id(), ApprovalStatus.APPROVED, Instant.now().minusSeconds(60));
 
     assertThatThrownBy(() -> playback.play(operator, deviceId, mediaId))
         .isInstanceOfSatisfying(
@@ -81,10 +98,18 @@ class DevicePlaybackTest {
     verifyNoInteractions(media, commands);
   }
 
-  private void registeredTo(UUID operatorId, Instant seenAt) {
+  private void registeredTo(UUID operatorId, ApprovalStatus approvalStatus, Instant seenAt) {
     when(devices.findForUpdate(deviceId))
         .thenReturn(
             Optional.of(
-                new Device(deviceId, "screen-1", "Screen 1", operatorId, seenAt, null, seenAt)));
+                new Device(
+                    deviceId,
+                    "screen-1",
+                    "Screen 1",
+                    operatorId,
+                    approvalStatus,
+                    seenAt,
+                    null,
+                    seenAt)));
   }
 }
