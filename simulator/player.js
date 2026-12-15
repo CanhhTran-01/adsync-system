@@ -1,4 +1,7 @@
+import { waitForMqttConfiguration } from "./mqtt-configuration.js";
+
 const get = id => document.getElementById(id);
+const connectionKey = "adsync:simulator-connection";
 let session;
 let displayed;
 
@@ -6,12 +9,15 @@ function connectDevice(event) {
   event.preventDefault();
   if (session) return;
   const values = new FormData(event.currentTarget);
-  const deviceId = values.get("deviceId").trim().toLowerCase();
-  if (!uuidPattern.test(deviceId)) {
-    showConnectionError("Điền đúng UUID của thiết bị đã đăng ký.");
+  void connectWithToken(values.get("deviceToken").trim(), values.get("brokerUrl"));
+}
+
+async function connectWithToken(token, address) {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) {
+    showConnectionError("Điền đúng token thiết bị do quản trị viên cấp.");
     return;
   }
-  const url = brokerUrl(values.get("brokerUrl"));
+  const url = brokerUrl(address);
   if (!url) {
     showConnectionError("Điền địa chỉ broker bắt đầu bằng ws:// hoặc wss://.");
     return;
@@ -20,7 +26,22 @@ function connectDevice(event) {
     showConnectionError("Mở trang qua localhost hoặc HTTPS để xác minh SHA-256.");
     return;
   }
-  startSession(url, deviceId, values.get("mqttPassword"));
+  const active = { abort: new AbortController(), pendingAcks: new Map() };
+  session = active;
+  showConnectionError();
+  setConnection("connecting", "Đang lấy cấu hình MQTT");
+  try {
+    const config = await waitForMqttConfiguration(token, active.abort.signal, () => {
+      setConnection("connecting", "Đang chờ duyệt hoặc cấp tài khoản MQTT");
+      get("disconnect").textContent = "Hủy kết nối";
+    });
+    if (session === active) startSession(active, url, token, config);
+  } catch (error) {
+    if (session !== active) return;
+    if (error.status === 401) saveConnection();
+    closeSession();
+    showConnectionError(error.message);
+  }
 }
 
 function brokerUrl(value) {
@@ -33,15 +54,14 @@ function brokerUrl(value) {
   return null;
 }
 
-function startSession(url, deviceId, password) {
-  const abort = new AbortController();
-  const active = { abort, pendingAcks: new Map() };
+function startSession(active, url, token, { deviceId, username, password }) {
   active.queue = new PlaybackQueue(deviceId, (media, signal) => render(active, media, signal),
-    abort.signal, readResults(deviceId),
+    active.abort.signal, readResults(deviceId),
     results => storeResults(deviceId, results));
   const client = new DeviceClient(url, deviceId, {
     connected: () => {
       if (session !== active) return;
+      saveConnection({ token, address: url.href });
       setConnection("online", "Đã kết nối MQTT");
       logEvent("Đã kết nối và đăng ký topic lệnh.");
       for (const result of active.pendingAcks.values()) sendAck(active, result);
@@ -62,29 +82,49 @@ function startSession(url, deviceId, password) {
     command: body => void handleCommand(active, deviceId, body),
   });
   active.client = client;
-  session = active;
-  showConnectionError();
+  get("device-token").value = "";
+  get("disconnect").textContent = "Ngắt kết nối";
   setConnection("connecting", "Đang kết nối MQTT");
   try {
-    client.connect(password);
+    client.connect(username, password);
   } catch {
     closeSession();
     showConnectionError("Không mở được kết nối MQTT qua WebSocket.");
   }
-  get("mqtt-password").value = "";
 }
 
 function closeSession() {
   const previous = session;
   session = undefined;
   previous?.abort.abort();
-  previous?.client.disconnect();
+  previous?.client?.disconnect();
   setConnection("offline", "Chưa kết nối");
   releaseDisplayed();
   get("screen-empty").hidden = false;
   get("playback-state").textContent = "Đang chờ lệnh";
   get("playing-media").textContent = "";
   get("last-heartbeat").textContent = "Heartbeat chưa gửi";
+}
+
+function saveConnection(connection) {
+  try {
+    if (connection) sessionStorage.setItem(connectionKey, JSON.stringify(connection));
+    else sessionStorage.removeItem(connectionKey);
+  } catch {
+    // Trình duyệt có thể chặn bộ nhớ theo tab.
+  }
+}
+
+function restoreConnection() {
+  try {
+    const connection = JSON.parse(sessionStorage.getItem(connectionKey));
+    if (typeof connection?.token === "string" && typeof connection.address === "string") {
+      get("broker-url").value = connection.address;
+      void connectWithToken(connection.token, connection.address);
+    }
+  } catch {
+    // Biểu mẫu vẫn dùng được khi không có cấu hình đã lưu.
+  }
 }
 
 function setConnection(state, text) {
@@ -241,7 +281,7 @@ class DeviceClient {
     this.topic = `adsync/devices/${deviceId}`;
   }
 
-  connect(password) {
+  connect(username, password) {
     const client = new globalThis.Paho.Client(this.url.href, this.deviceId);
     this.#client = client;
     client.onConnected = () => this.#subscribe();
@@ -256,7 +296,7 @@ class DeviceClient {
       }
     };
     client.connect({
-      userName: this.deviceId,
+      userName: username,
       password,
       mqttVersion: 4,
       useSSL: this.url.protocol === "wss:",
@@ -264,7 +304,7 @@ class DeviceClient {
       timeout: 8,
       reconnect: true,
       cleanSession: true,
-      onFailure: () => this.events.failed("Kết nối thất bại. Kiểm tra broker, mã thiết bị và mật khẩu."),
+      onFailure: () => this.events.failed("Không kết nối được MQTT. Kiểm tra địa chỉ WebSocket và cấu hình broker."),
     });
   }
 
@@ -445,6 +485,8 @@ function storeResults(deviceId, results) {
 if (typeof document !== "undefined") {
   get("mqtt-form").addEventListener("submit", connectDevice);
   get("disconnect").addEventListener("click", () => {
+    saveConnection();
+    get("device-token").value = "";
     closeSession();
     logEvent("Đã ngắt kết nối MQTT.");
   });
@@ -452,4 +494,8 @@ if (typeof document !== "undefined") {
     get("screen").requestFullscreen().catch(() => logEvent("Trình duyệt không cho mở toàn màn hình."));
   });
   window.addEventListener("pagehide", closeSession);
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted && !session) restoreConnection();
+  });
+  restoreConnection();
 }

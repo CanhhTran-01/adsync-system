@@ -95,15 +95,8 @@ As `ADMIN`, add a device to the catalog with `POST /api/v1/devices/catalog` and 
 
 1. As `ADMIN`, call `POST /api/v1/users` with `email`, `displayName` and `password` to provision a `USER`. Sign in with that account to get its operator token. If a `USER` account already exists, use its ID.
 2. As `USER`, select a catalog device and call `POST /api/v1/devices/register` with `{"deviceId":"<device-id>"}`. The response shows the device reserved for your account with `approvalStatus: PENDING`. As `ADMIN`, list pending requests with `GET /api/v1/devices?approvalStatus=PENDING`, then call `POST /api/v1/devices/approve` to approve requests or `POST /api/v1/devices/reject` to reject them. Both accept `{"deviceIds":["<device-id>"]}` with one or more IDs and return the reviewed devices.
-3. Provision two Mosquitto accounts using distinct passwords. The backend username is `adsync-backend`. The device uses its registration UUID as the MQTT username. The commands prompt for each password. Restart the broker to load the updated password file.
-
-   ```powershell
-   docker compose exec -u mosquitto mosquitto mosquitto_passwd /mosquitto/data/passwords adsync-backend
-   docker compose exec -u mosquitto mosquitto mosquitto_passwd /mosquitto/data/passwords $deviceId
-   docker compose restart mosquitto
-   ```
-
-4. Set `ADSYNC_MQTT_PASSWORD` in `.env` to the backend password and restart Spring Boot. For a device on another machine, set `MQTT_BIND_ADDRESS` and `MINIO_API_BIND_ADDRESS` to the backend host's LAN IP in `.env`. Set `ADSYNC_MEDIA_DOWNLOAD_ENDPOINT` to the MinIO URL reachable by the device, for example `http://192.168.1.10:9000`. Recreate the Compose services with `docker compose up -d --wait` after changing bindings. The MQTT and MinIO listeners use plaintext in this local configuration and belong on a trusted LAN.
+3. Enable the automatic provisioning worker and the Dynamic Security broker as described below. As `ADMIN`, call `POST /api/v1/devices/{deviceId}/api-token` and save the device token returned on issuance.
+4. On the device, call `GET /api/v1/device/mqtt-config` with `Authorization: Bearer <device-token>`. If AdSync returns `409`, wait and try again. Once provisioning succeeds, the response supplies `deviceId`, `username`, and `password` for the device's MQTT connection.
 5. Connect the device using MQTT 3.1.1 and its MQTT account. Subscribe with QoS 1 to `adsync/devices/{deviceId}/commands`. Publish a non-retained heartbeat every 10–15 seconds to `adsync/devices/{deviceId}/heartbeat`, for example `{"deviceId":"<device-id>","sentAt":"<current UTC ISO-8601 time>","softwareVersion":"1.0"}`. The backend records heartbeats for `APPROVED` devices and reports `ONLINE` for 45 seconds after the last accepted heartbeat. Use `GET /api/v1/devices/{deviceId}` to inspect status.
 6. As the assigned `USER`, send `{"type":"PLAY","mediaId":"<ready-media-id>"}` to `POST /api/v1/devices/{deviceId}/commands`. Poll the URL in the `202 Accepted` response's `Location` header to inspect command status.
 
@@ -125,7 +118,7 @@ To provision MQTT accounts automatically after registration approval, set `ADSYN
 
 ## Run the browser Simulator
 
-The [`simulator/` demo](simulator/README.md) plays images and short videos using the same MQTT commands as a device. With Spring Boot running, open `http://localhost:8083/simulator/index.html`. The page uses static HTML, JavaScript and CSS, and connects to Mosquitto over `ws://127.0.0.1:9002/mqtt` by default.
+The [browser Simulator](simulator/README.md) plays images and short videos using the same MQTT commands as a device. Enable Dynamic Security and automatic provisioning for this flow. Open `http://localhost:8083/simulator/index.html` and enter the device token issued by an administrator. The Simulator fetches its own MQTT credentials and connects over `ws://127.0.0.1:9002/mqtt` by default.
 
 ## Run the frontend
 
@@ -140,6 +133,8 @@ npm.cmd run dev
 Open the URL printed by Vite, typically `http://localhost:5173`. During development, Vite forwards `/api` requests to Spring Boot on port `8083`. In `frontend/`, run `npm.cmd run build` to type-check the source and build the frontend to `dist/`. On macOS or Linux, use `npm` in place of `npm.cmd`.
 
 With the backend running, sign in through the web app using the configured admin account. The media library supports filename search, type and status filters, pagination, and metadata details. Administrators can upload from **Tải tệp lên**. Use **Tài khoản** to see the current profile or sign out. The remember option keeps the session when reloading the current tab. Signing out clears the saved session in that tab.
+
+Open **Thiết bị** to manage the device workflow. Administrators add catalog devices, issue device tokens, and approve or reject selected requests. Users submit requests from **Thiết bị còn trống** and monitor progress in **Thiết bị của tôi**. On an online approved device, choose **Phát**, select a ready image or video, and wait for the device acknowledgement.
 
 Open **Playlist** to browse playlists and see the playback order. Administrators can create playlists, add ready media, and remove items. Reorder by dragging the handle or using the up and down buttons, then select **Lưu thứ tự** to save the new order.
 

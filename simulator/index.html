@@ -35,7 +35,7 @@
             <div id="screen-empty" class="screen-empty">
               <span class="screen-outline" aria-hidden="true"></span>
               <p>Chưa có nội dung</p>
-              <span>Kết nối thiết bị rồi gửi lệnh PLAY từ API AdSync.</span>
+              <span>Kết nối thiết bị rồi chọn Phát trong AdSync.</span>
             </div>
             <div class="screen-bar">
               <span id="playback-state" role="status">Đang chờ lệnh</span>
@@ -57,12 +57,10 @@
         <section class="card controls" aria-labelledby="connection-heading">
           <h2 id="connection-heading">Kết nối MQTT</h2>
           <form id="mqtt-form">
-            <label for="device-id">Mã thiết bị (UUID)</label>
-            <input id="device-id" name="deviceId" class="mono" required autocomplete="username"
-              placeholder="UUID sau khi đăng ký" />
-            <label for="mqtt-password">Mật khẩu thiết bị</label>
-            <input id="mqtt-password" name="mqttPassword" type="password" required
-              autocomplete="current-password" />
+            <label for="device-token">Token thiết bị</label>
+            <input id="device-token" name="deviceToken" class="mono" type="password" required
+              autocomplete="off" spellcheck="false" aria-describedby="token-help" />
+            <p id="token-help" class="meta">Dán token do quản trị viên cấp. Simulator sẽ tự lấy cấu hình MQTT.</p>
             <details>
               <summary>Địa chỉ broker</summary>
               <label for="broker-url">MQTT qua WebSocket</label>
