@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import com.adsync.common.error.AppException;
 import com.adsync.common.error.ErrorCode;
+import com.adsync.device.application.DeviceService.MqttConfiguration;
 import com.adsync.device.domain.Device;
 import com.adsync.device.domain.Device.ApprovalStatus;
 import com.adsync.device.domain.Device.MqttProvisioning;
@@ -25,12 +26,15 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 
 class DeviceServiceTest {
   private final Devices devices = mock(Devices.class);
-  private final DeviceService service = new DeviceService(devices);
+  private final DeviceApiTokens apiTokens = new DeviceApiTokens();
+  private final ProvisionedMqttPasswords mqttPasswords = mock(ProvisionedMqttPasswords.class);
+  private final DeviceService service = new DeviceService(devices, apiTokens, mqttPasswords);
   private final CurrentUser admin =
       new CurrentUser(UUID.randomUUID(), "admin@example.test", "Admin", Role.ADMIN);
   private final CurrentUser user =
@@ -67,6 +71,125 @@ class DeviceServiceTest {
         .isInstanceOfSatisfying(
             AppException.class,
             error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.DEVICE_CODE_EXISTS));
+  }
+
+  @Test
+  void adminReceivesTheInitialTokenAfterSavingItsHash() {
+    UUID deviceId = UUID.randomUUID();
+    when(devices.saveApiTokenHashIfMissing(eq(deviceId), any(byte[].class), any(Instant.class)))
+        .thenReturn(true);
+
+    String token = service.issueApiToken(admin, deviceId);
+
+    var hash = ArgumentCaptor.forClass(byte[].class);
+    verify(devices).saveApiTokenHashIfMissing(eq(deviceId), hash.capture(), any(Instant.class));
+    assertThat(apiTokens.hash(token))
+        .hasValueSatisfying(value -> assertThat(value).isEqualTo(hash.getValue()));
+    verifyNoMoreInteractions(devices);
+  }
+
+  @Test
+  void userCannotIssueADeviceToken() {
+    assertThatThrownBy(() -> service.issueApiToken(user, UUID.randomUUID()))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
+    verifyNoInteractions(devices);
+  }
+
+  @Test
+  void issuingATokenForAMissingDeviceReturnsNotFound() {
+    assertThatThrownBy(() -> service.issueApiToken(admin, UUID.randomUUID()))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.DEVICE_NOT_FOUND));
+  }
+
+  @Test
+  void issuingASecondTokenReturnsConflict() {
+    var device = deviceWithApproval(ApprovalStatus.APPROVED);
+    when(devices.find(device.id())).thenReturn(Optional.of(device));
+
+    assertThatThrownBy(() -> service.issueApiToken(admin, device.id()))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error ->
+                assertThat(error.getErrorCode())
+                    .isEqualTo(ErrorCode.DEVICE_API_TOKEN_ALREADY_ISSUED));
+  }
+
+  @Test
+  void authenticatesTheDeviceUsingItsTokenDigest() {
+    UUID deviceId = UUID.randomUUID();
+    String token = apiTokens.generate();
+    byte[] expectedHash = apiTokens.hash(token).orElseThrow();
+    when(devices.findDeviceIdByApiTokenHash(eq(expectedHash))).thenReturn(Optional.of(deviceId));
+
+    assertThat(service.authenticateApiToken(token)).isEqualTo(deviceId);
+    verify(devices).findDeviceIdByApiTokenHash(eq(expectedHash));
+  }
+
+  @Test
+  void rejectsAMalformedDeviceTokenBeforeLookingUpItsDigest() {
+    assertThatThrownBy(() -> service.authenticateApiToken("invalid-token"))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error ->
+                assertThat(error.getErrorCode()).isEqualTo(ErrorCode.INVALID_DEVICE_API_TOKEN));
+    verifyNoInteractions(devices);
+  }
+
+  @Test
+  void rejectsAnUnrecognizedDeviceTokenWithTheSameError() {
+    assertThatThrownBy(() -> service.authenticateApiToken(apiTokens.generate()))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error ->
+                assertThat(error.getErrorCode()).isEqualTo(ErrorCode.INVALID_DEVICE_API_TOKEN));
+    verify(devices).findDeviceIdByApiTokenHash(any(byte[].class));
+  }
+
+  @Test
+  void returnsMqttCredentialsForTheAuthenticatedDevice() {
+    UUID deviceId = UUID.randomUUID();
+    String token = apiTokens.generate();
+    when(devices.findDeviceIdByApiTokenHash(eq(apiTokens.hash(token).orElseThrow())))
+        .thenReturn(Optional.of(deviceId));
+    when(mqttPasswords.findProvisionedPassword(deviceId))
+        .thenReturn(Optional.of("mqtt-password-test"));
+
+    var configuration = service.getMqttConfiguration(token);
+
+    assertThat(configuration)
+        .isEqualTo(new MqttConfiguration(deviceId, deviceId.toString(), "mqtt-password-test"));
+    assertThat(configuration.toString()).doesNotContain("mqtt-password-test");
+    verify(mqttPasswords).findProvisionedPassword(deviceId);
+  }
+
+  @Test
+  void rejectsConfigurationRequestsBeforeReadingPasswordsForInvalidTokens() {
+    assertThatThrownBy(() -> service.getMqttConfiguration("invalid-token"))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error ->
+                assertThat(error.getErrorCode()).isEqualTo(ErrorCode.INVALID_DEVICE_API_TOKEN));
+    verifyNoInteractions(devices, mqttPasswords);
+  }
+
+  @Test
+  void reportsThatMqttConfigurationIsNotReadyWhenNoPasswordIsAvailable() {
+    UUID deviceId = UUID.randomUUID();
+    String token = apiTokens.generate();
+    when(devices.findDeviceIdByApiTokenHash(eq(apiTokens.hash(token).orElseThrow())))
+        .thenReturn(Optional.of(deviceId));
+    when(mqttPasswords.findProvisionedPassword(deviceId)).thenReturn(Optional.empty());
+
+    assertThatThrownBy(() -> service.getMqttConfiguration(token))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error ->
+                assertThat(error.getErrorCode())
+                    .isEqualTo(ErrorCode.DEVICE_MQTT_CONFIGURATION_NOT_READY));
   }
 
   @ParameterizedTest

@@ -32,11 +32,32 @@ interface JpaDevices extends JpaRepository<DeviceEntity, UUID> {
       where approval_status = 'APPROVED'
         and operator_user_id is not null
         and mqtt_provisioning_status = 'PENDING'
+        and (mqtt_provisioning_next_attempt_at is null or mqtt_provisioning_next_attempt_at <= :now)
       order by reviewed_at nulls last, id
       limit :batchSize
       """,
       nativeQuery = true)
-  List<UUID> findPendingMqttProvisioningIds(int batchSize);
+  List<UUID> findPendingMqttProvisioningIds(Instant now, int batchSize);
+
+  // Tăng số lượt thử và dời lịch cùng lúc để hai lượt chạy không lấy cùng một thiết bị.
+  @Modifying
+  @Query(
+      value =
+          """
+      update devices
+      set mqtt_provisioning_attempt_count = mqtt_provisioning_attempt_count + 1,
+        mqtt_provisioning_next_attempt_at = :nextAttemptAt, updated_at = :now
+      where id = :deviceId
+        and approval_status = 'APPROVED'
+        and operator_user_id is not null
+        and mqtt_provisioning_status = 'PENDING'
+        and mqtt_provisioning_attempt_count < :maxAttempts
+        and (mqtt_provisioning_next_attempt_at is null or mqtt_provisioning_next_attempt_at <= :now)
+        and cast(:nextAttemptAt as timestamptz) > cast(:now as timestamptz)
+      """,
+      nativeQuery = true)
+  int claimMqttProvisioningAttempt(
+      UUID deviceId, Instant now, Instant nextAttemptAt, int maxAttempts);
 
   @Query(
       value =
@@ -52,6 +73,20 @@ interface JpaDevices extends JpaRepository<DeviceEntity, UUID> {
       nativeQuery = true)
   Optional<byte[]> findPendingMqttPasswordCiphertext(UUID deviceId);
 
+  @Query(
+      value =
+          """
+      select mqtt_password_ciphertext
+      from devices
+      where id = :deviceId
+        and approval_status = 'APPROVED'
+        and operator_user_id is not null
+        and mqtt_provisioning_status = 'PROVISIONED'
+        and octet_length(mqtt_password_ciphertext) > 0
+      """,
+      nativeQuery = true)
+  Optional<byte[]> findProvisionedMqttPasswordCiphertext(UUID deviceId);
+
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select d from DeviceEntity d where d.id = :id")
   Optional<DeviceEntity> lockById(UUID id);
@@ -66,6 +101,25 @@ interface JpaDevices extends JpaRepository<DeviceEntity, UUID> {
       """,
       nativeQuery = true)
   int insertCatalogDevice(UUID id, String code, String name, Instant now);
+
+  // Chỉ lưu khi cột còn trống để hai lượt cấp không thay thế token của nhau.
+  @Modifying
+  @Query(
+      value =
+          """
+      update devices
+      set device_api_token_hash = :tokenHash, updated_at = :now
+      where id = :deviceId
+        and device_api_token_hash is null
+        and octet_length(cast(:tokenHash as bytea)) = 32
+      """,
+      nativeQuery = true)
+  int saveDeviceApiTokenHashIfMissing(UUID deviceId, byte[] tokenHash, Instant now);
+
+  @Query(
+      value = "select id from devices where device_api_token_hash = cast(:tokenHash as bytea)",
+      nativeQuery = true)
+  Optional<UUID> findDeviceIdByApiTokenHash(byte[] tokenHash);
 
   @Modifying(clearAutomatically = true)
   @Query(
@@ -118,7 +172,8 @@ interface JpaDevices extends JpaRepository<DeviceEntity, UUID> {
           """
       update devices
       set mqtt_provisioning_status = 'PROVISIONED',
-        mqtt_provisioned_at = :provisionedAt, updated_at = :provisionedAt
+        mqtt_provisioned_at = :provisionedAt, mqtt_provisioning_next_attempt_at = null,
+        updated_at = :provisionedAt
       where id = :deviceId
         and approval_status = 'APPROVED'
         and operator_user_id is not null
@@ -133,7 +188,8 @@ interface JpaDevices extends JpaRepository<DeviceEntity, UUID> {
       value =
           """
       update devices
-      set mqtt_provisioning_status = 'FAILED', updated_at = :failedAt
+      set mqtt_provisioning_status = 'FAILED',
+        mqtt_provisioning_next_attempt_at = null, updated_at = :failedAt
       where id = :deviceId
         and approval_status = 'APPROVED'
         and operator_user_id is not null
@@ -141,6 +197,23 @@ interface JpaDevices extends JpaRepository<DeviceEntity, UUID> {
       """,
       nativeQuery = true)
   int markMqttProvisioningFailed(UUID deviceId, Instant failedAt);
+
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      value =
+          """
+      update devices
+      set mqtt_provisioning_status = 'FAILED',
+        mqtt_provisioning_next_attempt_at = null, updated_at = :now
+      where id = :deviceId
+        and approval_status = 'APPROVED'
+        and operator_user_id is not null
+        and mqtt_provisioning_status = 'PENDING'
+        and mqtt_provisioning_attempt_count >= :maxAttempts
+        and (mqtt_provisioning_next_attempt_at is null or mqtt_provisioning_next_attempt_at <= :now)
+      """,
+      nativeQuery = true)
+  int markMqttProvisioningExhausted(UUID deviceId, Instant now, int maxAttempts);
 
   @Modifying
   @Query(

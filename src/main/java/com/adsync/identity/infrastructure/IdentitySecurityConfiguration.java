@@ -73,7 +73,8 @@ class IdentitySecurityConfiguration {
                         HttpMethod.POST,
                         "/api/v1/devices/catalog",
                         "/api/v1/devices/approve",
-                        "/api/v1/devices/reject")
+                        "/api/v1/devices/reject",
+                        "/api/v1/devices/{deviceId}/api-token")
                     .hasRole("ADMIN")
                     .requestMatchers(HttpMethod.POST, "/api/v1/devices/{deviceId}/commands")
                     .hasRole("USER")

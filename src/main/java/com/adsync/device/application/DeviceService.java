@@ -23,6 +23,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class DeviceService {
   private final Devices devices;
+  private final DeviceApiTokens apiTokens;
+  private final ProvisionedMqttPasswords mqttPasswords;
 
   @Transactional
   public Device addCatalogDevice(CurrentUser user, String code, String name) {
@@ -42,6 +44,42 @@ public class DeviceService {
       throw new AppException(ErrorCode.DEVICE_CODE_EXISTS);
     }
     return device;
+  }
+
+  @Transactional
+  public String issueApiToken(CurrentUser user, UUID deviceId) {
+    requireAdmin(user);
+    String token = apiTokens.generate();
+    byte[] tokenHash =
+        apiTokens
+            .hash(token)
+            .orElseThrow(() -> new IllegalStateException("Generated device API token is invalid"));
+
+    // Chỉ trả token gốc khi bản băm của lần cấp này được ghi thành công.
+    if (devices.saveApiTokenHashIfMissing(deviceId, tokenHash, Instant.now())) {
+      return token;
+    }
+    if (devices.find(deviceId).isEmpty()) {
+      throw new AppException(ErrorCode.DEVICE_NOT_FOUND);
+    }
+    throw new AppException(ErrorCode.DEVICE_API_TOKEN_ALREADY_ISSUED);
+  }
+
+  public UUID authenticateApiToken(String token) {
+    return apiTokens
+        .hash(token)
+        .flatMap(devices::findDeviceIdByApiTokenHash)
+        .orElseThrow(() -> new AppException(ErrorCode.INVALID_DEVICE_API_TOKEN));
+  }
+
+  @Transactional(readOnly = true)
+  public MqttConfiguration getMqttConfiguration(String token) {
+    UUID deviceId = authenticateApiToken(token);
+    String password =
+        mqttPasswords
+            .findProvisionedPassword(deviceId)
+            .orElseThrow(() -> new AppException(ErrorCode.DEVICE_MQTT_CONFIGURATION_NOT_READY));
+    return new MqttConfiguration(deviceId, deviceId.toString(), password);
   }
 
   @Transactional
@@ -116,6 +154,13 @@ public class DeviceService {
   private static void requireUser(CurrentUser user) {
     if (user.role() != Role.USER) {
       throw new AppException(ErrorCode.FORBIDDEN);
+    }
+  }
+
+  public record MqttConfiguration(UUID deviceId, String username, String password) {
+    @Override
+    public String toString() {
+      return "MqttConfiguration[deviceId=" + deviceId + "]";
     }
   }
 }

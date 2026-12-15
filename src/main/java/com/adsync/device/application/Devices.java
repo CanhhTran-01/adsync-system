@@ -13,6 +13,10 @@ import org.springframework.data.domain.Pageable;
 public interface Devices {
   boolean addCatalogDevice(Device device);
 
+  boolean saveApiTokenHashIfMissing(UUID deviceId, byte[] tokenHash, Instant now);
+
+  Optional<UUID> findDeviceIdByApiTokenHash(byte[] tokenHash);
+
   void reserveAvailable(UUID deviceId, UUID operatorId, Instant now);
 
   void reviewPending(List<UUID> ids, ApprovalStatus decision, UUID reviewerId, Instant reviewedAt);

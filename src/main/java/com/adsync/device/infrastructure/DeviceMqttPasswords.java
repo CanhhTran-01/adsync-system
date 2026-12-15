@@ -1,5 +1,6 @@
 package com.adsync.device.infrastructure;
 
+import com.adsync.device.application.ProvisionedMqttPasswords;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
@@ -13,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Component
 @RequiredArgsConstructor
-class DeviceMqttPasswords {
+class DeviceMqttPasswords implements ProvisionedMqttPasswords {
   private static final int PASSWORD_BYTES = 32;
 
   private final JpaDevices devices;
@@ -40,5 +41,12 @@ class DeviceMqttPasswords {
     return devices
         .findPendingMqttPasswordCiphertext(deviceId)
         .map(value -> cipher.decrypt(deviceId, value));
+  }
+
+  @Override
+  public Optional<String> findProvisionedPassword(UUID deviceId) {
+    return devices
+        .findProvisionedMqttPasswordCiphertext(deviceId)
+        .map(ciphertext -> cipher.decrypt(deviceId, ciphertext));
   }
 }

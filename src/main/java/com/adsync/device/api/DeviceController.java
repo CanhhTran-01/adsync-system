@@ -23,6 +23,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -47,6 +49,15 @@ class DeviceController {
     Device device = devices.addCatalogDevice(user, request.deviceCode(), request.name());
     return ResponseEntity.created(URI.create("/api/v1/devices/" + device.id()))
         .body(deviceResponse(device, Instant.now()));
+  }
+
+  @PostMapping("/{deviceId}/api-token")
+  ResponseEntity<DeviceApiTokenResponse> issueApiToken(
+      @AuthenticationPrincipal CurrentUser user, @PathVariable UUID deviceId) {
+    String token = devices.issueApiToken(user, deviceId);
+    return ResponseEntity.status(HttpStatus.CREATED)
+        .cacheControl(CacheControl.noStore())
+        .body(new DeviceApiTokenResponse(deviceId, token));
   }
 
   @PostMapping("/register")
@@ -136,6 +147,13 @@ class DeviceController {
   record AddCatalogDevice(
       @NotBlank @Pattern(regexp = "[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}") String deviceCode,
       @NotBlank @Size(max = 255) String name) {}
+
+  record DeviceApiTokenResponse(UUID deviceId, String token) {
+    @Override
+    public String toString() {
+      return "DeviceApiTokenResponse[deviceId=" + deviceId + "]";
+    }
+  }
 
   record RegisterDevice(@NotNull UUID deviceId) {}
 

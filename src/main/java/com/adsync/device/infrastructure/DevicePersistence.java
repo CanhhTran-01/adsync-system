@@ -27,6 +27,16 @@ class DevicePersistence implements Devices {
   }
 
   @Override
+  public boolean saveApiTokenHashIfMissing(UUID deviceId, byte[] tokenHash, Instant now) {
+    return devices.saveDeviceApiTokenHashIfMissing(deviceId, tokenHash, now) == 1;
+  }
+
+  @Override
+  public Optional<UUID> findDeviceIdByApiTokenHash(byte[] tokenHash) {
+    return devices.findDeviceIdByApiTokenHash(tokenHash);
+  }
+
+  @Override
   public void reserveAvailable(UUID deviceId, UUID operatorId, Instant now) {
     devices.reserveAvailable(deviceId, operatorId, now);
   }

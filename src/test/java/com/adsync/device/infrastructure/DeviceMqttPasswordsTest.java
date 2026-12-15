@@ -1,12 +1,14 @@
 package com.adsync.device.infrastructure;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
@@ -69,5 +71,35 @@ class DeviceMqttPasswordsTest {
 
     assertThat(passwords.getOrCreatePendingPassword(deviceId)).isEmpty();
     verify(devices, times(2)).findPendingMqttPasswordCiphertext(deviceId);
+  }
+
+  @Test
+  void decryptsTheProvisionedPasswordForTheRequestedDevice() {
+    byte[] ciphertext = cipher.encrypt(deviceId, "provisioned-device-password");
+    when(devices.findProvisionedMqttPasswordCiphertext(deviceId))
+        .thenReturn(Optional.of(ciphertext));
+
+    assertThat(passwords.findProvisionedPassword(deviceId)).contains("provisioned-device-password");
+  }
+
+  @Test
+  void returnsEmptyWhenNoProvisionedPasswordIsAvailable() {
+    when(devices.findProvisionedMqttPasswordCiphertext(deviceId)).thenReturn(Optional.empty());
+
+    assertThat(passwords.findProvisionedPassword(deviceId)).isEmpty();
+
+    verify(devices).findProvisionedMqttPasswordCiphertext(deviceId);
+    verifyNoMoreInteractions(devices);
+  }
+
+  @Test
+  void rejectsAProvisionedCiphertextForAnotherDevice() {
+    byte[] ciphertext = cipher.encrypt(UUID.randomUUID(), "other-device-password");
+    when(devices.findProvisionedMqttPasswordCiphertext(deviceId))
+        .thenReturn(Optional.of(ciphertext));
+
+    assertThatThrownBy(() -> passwords.findProvisionedPassword(deviceId))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessage("Invalid device MQTT password ciphertext");
   }
 }

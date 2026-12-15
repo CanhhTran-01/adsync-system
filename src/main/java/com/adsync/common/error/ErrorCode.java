@@ -40,6 +40,16 @@ public enum ErrorCode {
       "Order must contain every current playlist item exactly once",
       HttpStatus.BAD_REQUEST),
   DEVICE_NOT_FOUND("DEVICE_NOT_FOUND", "Device was not found", HttpStatus.NOT_FOUND),
+  INVALID_DEVICE_API_TOKEN(
+      "INVALID_DEVICE_API_TOKEN", "A valid device API token is required", HttpStatus.UNAUTHORIZED),
+  DEVICE_MQTT_CONFIGURATION_NOT_READY(
+      "DEVICE_MQTT_CONFIGURATION_NOT_READY",
+      "Device MQTT configuration is not ready",
+      HttpStatus.CONFLICT),
+  DEVICE_API_TOKEN_ALREADY_ISSUED(
+      "DEVICE_API_TOKEN_ALREADY_ISSUED",
+      "Device API token has already been issued",
+      HttpStatus.CONFLICT),
   DEVICE_NOT_APPROVED("DEVICE_NOT_APPROVED", "Device is not approved", HttpStatus.CONFLICT),
   DEVICE_REGISTRATION_NOT_PENDING(
       "DEVICE_REGISTRATION_NOT_PENDING", "Device registration is not pending", HttpStatus.CONFLICT),
