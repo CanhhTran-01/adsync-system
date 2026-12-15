@@ -7,11 +7,15 @@ export interface AvailableDevice {
   name: string;
 }
 
+const mqttProvisioningStatuses = ["NOT_REQUESTED", "PENDING", "PROVISIONED", "FAILED"] as const;
+export type MqttProvisioningStatus = typeof mqttProvisioningStatuses[number];
+
 export interface Device extends AvailableDevice {
   operatorUserId: string | null;
   approvalStatus: "PENDING" | "APPROVED" | "REJECTED";
   status: "ONLINE" | "OFFLINE";
   lastSeenAt: string | null;
+  mqttProvisioningStatus?: MqttProvisioningStatus;
 }
 
 export const commandLabels = {
@@ -93,7 +97,9 @@ function isDevice(body: unknown): body is Device {
     && (body.operatorUserId === null || typeof body.operatorUserId === "string")
     && (body.approvalStatus === "PENDING" || body.approvalStatus === "APPROVED" || body.approvalStatus === "REJECTED")
     && (body.status === "ONLINE" || body.status === "OFFLINE")
-    && (body.lastSeenAt === null || typeof body.lastSeenAt === "string");
+    && (body.lastSeenAt === null || typeof body.lastSeenAt === "string")
+    && (body.mqttProvisioningStatus === undefined
+      || mqttProvisioningStatuses.some((status) => status === body.mqttProvisioningStatus));
 }
 
 function isIssuedToken(body: unknown): body is IssuedToken {

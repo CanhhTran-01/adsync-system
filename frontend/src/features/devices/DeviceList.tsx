@@ -1,7 +1,13 @@
 import type { ApiPage } from "../../api/request";
-import type { DeviceListItem, DeviceView } from "./api";
+import type { DeviceListItem, DeviceView, MqttProvisioningStatus } from "./api";
 
 const lastSeenFormat = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" });
+const mqttProvisioningBadges = {
+  NOT_REQUESTED: { label: "Chưa bắt đầu", tone: "neutral" },
+  PENDING: { label: "Chờ cấp", tone: "pending" },
+  PROVISIONED: { label: "Đã cấp", tone: "ok" },
+  FAILED: { label: "Cấp thất bại", tone: "error" },
+} satisfies Record<MqttProvisioningStatus, { label: string; tone: string }>;
 
 export function DeviceList({ items, view, selected, disabled, onSelect, onSelectPage, onDevice }: {
   items: DeviceListItem[];
@@ -14,6 +20,7 @@ export function DeviceList({ items, view, selected, disabled, onSelect, onSelect
 }) {
   const reviewing = view === "pending";
   const showingStatus = view !== "available";
+  const showingProvisioning = view === "catalog";
 
   return <div className="device-list-scroll">
     <table className="device-table">
@@ -23,11 +30,17 @@ export function DeviceList({ items, view, selected, disabled, onSelect, onSelect
           onChange={(event) => onSelectPage(event.currentTarget.checked)} /></th>}
         <th scope="col">Thiết bị</th>
         {reviewing && <th scope="col">ID người đăng ký</th>}
-        {showingStatus && <><th scope="col">Đăng ký</th><th scope="col">Kết nối</th><th scope="col">Heartbeat gần nhất</th></>}
+        {showingStatus && <>
+          <th scope="col">Đăng ký</th><th scope="col">Kết nối</th>
+          {showingProvisioning && <th scope="col">Cấp tài khoản MQTT</th>}
+          <th scope="col">Heartbeat gần nhất</th>
+        </>}
         {!reviewing && <th scope="col" className="device-action">Thao tác</th>}
       </tr></thead>
       <tbody>{items.map((device) => {
         const details = "approvalStatus" in device ? device : null;
+        const provisioning = details?.mqttProvisioningStatus
+          ? mqttProvisioningBadges[details.mqttProvisioningStatus] : null;
         const approval = details?.approvalStatus === "PENDING" ? "Chờ duyệt"
           : details?.approvalStatus === "REJECTED" ? "Đã từ chối"
           : details?.operatorUserId ? "Đã duyệt" : "Còn trống";
@@ -44,6 +57,8 @@ export function DeviceList({ items, view, selected, disabled, onSelect, onSelect
             <td><span className="device-status" data-tone={details?.status === "ONLINE" ? "ok" : "neutral"}>
               {details?.status === "ONLINE" ? "Trực tuyến" : "Ngoại tuyến"}
             </span></td>
+            {showingProvisioning && <td>{provisioning
+              ? <span className="device-status" data-tone={provisioning.tone}>{provisioning.label}</span> : "—"}</td>}
             <td>{details?.lastSeenAt ? <time dateTime={details.lastSeenAt}>{lastSeenFormat.format(new Date(details.lastSeenAt))}</time> : "—"}</td>
           </>}
           {!reviewing && <td className="device-action"><button type="button" className="media-button"

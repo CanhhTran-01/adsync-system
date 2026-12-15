@@ -70,6 +70,7 @@
 .device-command[data-tone="ok"] { background: var(--surface-muted); color: var(--primary); }
 .device-status[data-tone="pending"],
 .device-command[data-tone="pending"] { background: var(--secondary-surface); color: var(--secondary); }
+.device-status[data-tone="error"],
 .device-command[data-tone="error"] { background: var(--error-surface); color: var(--error); }
 .device-command { padding: 10px; font-weight: 600; }
 
