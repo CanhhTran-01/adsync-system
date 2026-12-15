@@ -16,7 +16,7 @@ export async function waitForMqttConfiguration(token, signal, onWaiting, { retry
   } catch (error) {
     signal.throwIfAborted();
     if (deadline.aborted) {
-      throw new Error("Hết thời gian chờ cấu hình MQTT. Kiểm tra trạng thái duyệt và cấp tài khoản trong AdSync, rồi bấm Kết nối.");
+      throw new Error("Hết thời gian chờ cấu hình MQTT. Kiểm tra thiết bị đã được gán và xem trạng thái cấp tài khoản MQTT trong AdSync, rồi bấm Kết nối.");
     }
     throw error;
   }

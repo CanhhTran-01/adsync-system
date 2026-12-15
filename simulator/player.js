@@ -32,7 +32,7 @@ async function connectWithToken(token, address) {
   setConnection("connecting", "Đang lấy cấu hình MQTT");
   try {
     const config = await waitForMqttConfiguration(token, active.abort.signal, () => {
-      setConnection("connecting", "Đang chờ duyệt hoặc cấp tài khoản MQTT");
+      setConnection("connecting", "Đang chờ cấp tài khoản MQTT");
       get("disconnect").textContent = "Hủy kết nối";
     });
     if (session === active) startSession(active, url, token, config);
