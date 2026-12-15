@@ -19,6 +19,7 @@ export async function requestApi<T>(
   accessToken: string,
   validate: (body: unknown, status: number) => body is T,
   options: RequestInit & { signal: AbortSignal },
+  readBody: (response: Response) => Promise<unknown> = (response) => response.json(),
 ): Promise<T> {
   const headers = new Headers(options.headers);
   headers.set("Authorization", `Bearer ${accessToken}`);
@@ -31,7 +32,7 @@ export async function requestApi<T>(
     throw new ApiRequestError(context, "NETWORK_ERROR");
   }
 
-  const body: unknown = response.status === 204 ? null : await response.json().catch(() => null);
+  const body: unknown = response.status === 204 ? null : await readBody(response).catch(() => null);
   options.signal.throwIfAborted();
   if (!response.ok) {
     const code = isRecord(body) && typeof body.code === "string" && /^[A-Z_]{1,40}$/.test(body.code)

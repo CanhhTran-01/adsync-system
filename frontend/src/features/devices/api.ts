@@ -45,6 +45,19 @@ export function requestDevices(token: string, view: DeviceView, page: number, si
     return requestApi("available devices", `${path}/available?${query}`, token,
       (body): body is ApiPage<AvailableDevice> => isPage(body, isAvailableDevice), { signal });
   }
+  return requestDevicePage(token, query, signal);
+}
+
+export function requestApprovedDevices(token: string, page: number, signal: AbortSignal) {
+  const query = new URLSearchParams({ page: String(page), size: "20", approvalStatus: "APPROVED" });
+  return requestDevicePage(token, query, signal);
+}
+
+export function requestDevice(token: string, deviceId: string, signal: AbortSignal) {
+  return requestApi("device detail", devicePath(deviceId), token, isDevice, { signal });
+}
+
+function requestDevicePage(token: string, query: URLSearchParams, signal: AbortSignal) {
   return requestApi("devices", `${path}?${query}`, token,
     (body): body is ApiPage<Device> => isPage(body, isDevice), { signal });
 }
