@@ -119,7 +119,9 @@ Set distinct values for `ADSYNC_MQTT_PASSWORD` and `ADSYNC_MQTT_PROVISIONER_PASS
 docker compose -f compose.yaml -f compose.mqtt-dynamic.yaml up -d --wait mosquitto
 ```
 
-On first startup, the broker initializes `adsync-backend` for command and telemetry topics and `adsync-provisioner` for the Dynamic Security control API. The override publishes MQTT and WebSocket ports on loopback and persists the broker accounts in `mosquitto-dynamic-data`. The Java provisioning client creates a separate role for each device with permissions on its own heartbeat, acknowledgement and command topics. An existing role must have the expected permissions before the client assigns it to the account. The backend's automatic provisioning step is still pending.
+On first startup, the broker initializes `adsync-backend` for command and telemetry topics and `adsync-provisioner` for the Dynamic Security control API. The override publishes MQTT and WebSocket ports on loopback and persists the broker accounts in `mosquitto-dynamic-data`.
+
+To provision MQTT accounts automatically after registration approval, set `ADSYNC_MQTT_PROVISIONING_ENABLED=true` and configure `ADSYNC_MQTT_CREDENTIAL_KEY` with 32 random bytes encoded as Base64. Keep the same key across backend restarts. After restarting Spring Boot, the worker processes up to 10 due devices per batch and waits five seconds between batches. Each device receives its own broker account with permissions on its own heartbeat, acknowledgement and command topics.
 
 ## Run the browser Simulator
 

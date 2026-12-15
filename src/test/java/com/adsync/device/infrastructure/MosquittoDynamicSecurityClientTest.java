@@ -103,6 +103,28 @@ class MosquittoDynamicSecurityClientTest {
   }
 
   @Test
+  void acceptsAnEnabledAccountWithOnlyItsDeviceRole() {
+    UUID id = UUID.randomUUID();
+
+    assertThat(client.accountMatches(id, deviceAccount(id))).isTrue();
+  }
+
+  @Test
+  void rejectsAnAccountWithExtraPermissionsOrDisabledLogin() {
+    UUID id = UUID.randomUUID();
+    var extraRole = deviceAccount(id);
+    ((ArrayNode) extraRole.path("roles")).addObject().put("rolename", "other-device");
+    var extraGroup = deviceAccount(id);
+    ((ArrayNode) extraGroup.path("groups")).addObject().put("groupname", "extra");
+    var disabled = deviceAccount(id).put("disabled", true);
+
+    assertThat(client.accountMatches(id, extraRole)).isFalse();
+    assertThat(client.accountMatches(id, extraGroup)).isFalse();
+    assertThat(client.accountMatches(id, disabled)).isFalse();
+    assertThat(client.accountMatches(UUID.randomUUID(), deviceAccount(id))).isFalse();
+  }
+
+  @Test
   void readsSuccessOnlyForTheMatchingCommandAndCorrelationId() {
     var payload =
         bytes(
@@ -151,6 +173,13 @@ class MosquittoDynamicSecurityClientTest {
     assertThatThrownBy(() -> unconfigured.createClient(UUID.randomUUID(), "device-test-secret"))
         .isInstanceOf(IllegalStateException.class)
         .hasMessage("MQTT provisioning credentials are missing");
+  }
+
+  private ObjectNode deviceAccount(UUID id) {
+    var account = json.createObjectNode().put("username", id.toString());
+    account.putArray("roles").addObject().put("rolename", "device-" + id).put("priority", 0);
+    account.putArray("groups");
+    return account;
   }
 
   private static byte[] bytes(String json) {

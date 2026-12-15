@@ -27,8 +27,11 @@ class MosquittoDynamicSecurityClient {
   private static final String RESPONSE_TOPIC = COMMAND_TOPIC + "/response";
   private static final String CREATE_CLIENT = "createClient";
   private static final String CREATE_ROLE = "createRole";
+  private static final String GET_CLIENT = "getClient";
   private static final String GET_ROLE = "getRole";
+  private static final String CLIENT_ALREADY_EXISTS = "Client already exists";
   private static final String ROLE_ALREADY_EXISTS = "Role already exists";
+  private static final String INTERNAL_ERROR = "Internal error";
   private static final int QOS = 1;
   private static final long TIMEOUT_MILLIS = 2_500;
 
@@ -69,6 +72,53 @@ class MosquittoDynamicSecurityClient {
     return new CreateClientResult(account.error());
   }
 
+  synchronized ExistingClientVerification verifyExistingClient(UUID deviceId, String password)
+      throws MqttException, InterruptedException, TimeoutException {
+    var reply = request(GET_CLIENT, json.createObjectNode().put("username", deviceId.toString()));
+    if (reply.error() != null) {
+      return ExistingClientVerification.RETRY;
+    }
+    if (!accountMatches(deviceId, reply.data().path("client"))) {
+      return ExistingClientVerification.MISMATCH;
+    }
+    return passwordAuthenticates(deviceId, password)
+        ? ExistingClientVerification.MATCH
+        : ExistingClientVerification.MISMATCH;
+  }
+
+  boolean accountMatches(UUID deviceId, JsonNode account) {
+    var disabled = account.path("disabled");
+    var roles = account.path("roles");
+    var groups = account.path("groups");
+    return deviceId.toString().equals(account.path("username").asString(""))
+        && (disabled.isMissingNode() || (disabled.isBoolean() && !disabled.asBoolean()))
+        && roles.isArray()
+        && roles.size() == 1
+        && roleName(deviceId).equals(roles.path(0).path("rolename").asString(""))
+        && groups.isArray()
+        && groups.isEmpty();
+  }
+
+  private boolean passwordAuthenticates(UUID deviceId, String password) throws MqttException {
+    String username = deviceId.toString();
+    var client = new MqttClient(brokerUrl, username, new MemoryPersistence());
+    try {
+      client.setTimeToWait(TIMEOUT_MILLIS);
+      client.connect(connectOptions(username, password));
+      return true;
+    } catch (MqttException error) {
+      return switch (error.getReasonCode()) {
+        case MqttException.REASON_CODE_INVALID_CLIENT_ID,
+            MqttException.REASON_CODE_FAILED_AUTHENTICATION,
+            MqttException.REASON_CODE_NOT_AUTHORIZED ->
+            false;
+        default -> throw error;
+      };
+    } finally {
+      close(client);
+    }
+  }
+
   private CommandReply request(String commandName, ObjectNode command)
       throws MqttException, InterruptedException, TimeoutException {
     // Đăng ký nhận phản hồi trước khi gửi lệnh để tránh bỏ lỡ phản hồi đến sớm.
@@ -77,7 +127,7 @@ class MosquittoDynamicSecurityClient {
     var client = new MqttClient(brokerUrl, PROVISIONER, new MemoryPersistence());
     try {
       client.setTimeToWait(TIMEOUT_MILLIS);
-      client.connect(connectOptions());
+      client.connect(connectOptions(PROVISIONER, provisionerPassword));
       var subscription =
           client.subscribeWithResponse(
               RESPONSE_TOPIC,
@@ -177,11 +227,11 @@ class MosquittoDynamicSecurityClient {
     return Optional.empty();
   }
 
-  private MqttConnectOptions connectOptions() {
+  private MqttConnectOptions connectOptions(String username, String password) {
     var options = new MqttConnectOptions();
     options.setMqttVersion(MqttConnectOptions.MQTT_VERSION_3_1_1);
-    options.setUserName(PROVISIONER);
-    options.setPassword(provisionerPassword.toCharArray());
+    options.setUserName(username);
+    options.setPassword(password.toCharArray());
     options.setCleanSession(true);
     options.setConnectionTimeout(2);
     return options;
@@ -205,6 +255,20 @@ class MosquittoDynamicSecurityClient {
     boolean succeeded() {
       return error == null;
     }
+
+    boolean alreadyExists() {
+      return CLIENT_ALREADY_EXISTS.equals(error);
+    }
+
+    boolean retryable() {
+      return INTERNAL_ERROR.equals(error);
+    }
+  }
+
+  enum ExistingClientVerification {
+    MATCH,
+    MISMATCH,
+    RETRY
   }
 
   record CommandReply(String error, JsonNode data) {}
