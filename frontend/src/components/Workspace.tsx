@@ -3,6 +3,7 @@ import { AccountView } from "../features/identity/AccountView";
 import type { UserProfile } from "../features/identity/api";
 import { MediaLibrary } from "../features/media/MediaLibrary";
 import { PlaylistLibrary } from "../features/playlists/PlaylistLibrary";
+import { DevicesPage } from "../features/devices/DevicesPage";
 import { Brand } from "./Brand";
 import type { ToastMessage } from "./Toast";
 import "./workspace.css";
@@ -23,12 +24,13 @@ function subscribeToNavigation(onChange: () => void) {
 function activePage() {
   switch (window.location.hash) {
     case "#playlist": return "playlists";
+    case "#thiet-bi": return "devices";
     case "#tai-khoan": return "account";
     default: return "media";
   }
 }
 
-const pageTitles = { media: "Thư viện media", playlists: "Playlist", account: "Tài khoản của bạn" };
+const pageTitles = { media: "Thư viện media", playlists: "Playlist", devices: "Thiết bị", account: "Tài khoản của bạn" };
 
 export function Workspace({ profile, accessToken, onSignOut, onSessionExpired, onToast }: WorkspaceProps) {
   const page = useSyncExternalStore(subscribeToNavigation, activePage);
@@ -47,6 +49,7 @@ export function Workspace({ profile, accessToken, onSignOut, onSessionExpired, o
           <nav className="workspace-nav" aria-label="Điều hướng chính">
             <a href="#media" aria-current={page === "media" ? "page" : undefined}>Thư viện media</a>
             <a href="#playlist" aria-current={page === "playlists" ? "page" : undefined}>Playlist</a>
+            <a href="#thiet-bi" aria-current={page === "devices" ? "page" : undefined}>Thiết bị</a>
             <a href="#tai-khoan" aria-current={page === "account" ? "page" : undefined}>Tài khoản</a>
           </nav>
           <span className="workspace-role">{isAdmin ? "Quản trị viên" : "Người dùng"}</span>
@@ -57,6 +60,8 @@ export function Workspace({ profile, accessToken, onSignOut, onSessionExpired, o
         {page === "media" && <MediaLibrary accessToken={accessToken} canUpload={isAdmin}
           onSessionExpired={onSessionExpired} onToast={onToast} />}
         {page === "playlists" && <PlaylistLibrary accessToken={accessToken} canEdit={isAdmin}
+          onSessionExpired={onSessionExpired} onToast={onToast} />}
+        {page === "devices" && <DevicesPage accessToken={accessToken} isAdmin={isAdmin}
           onSessionExpired={onSessionExpired} onToast={onToast} />}
         {page === "account" && (
           <section className="workspace-account" aria-labelledby="workspace-title">

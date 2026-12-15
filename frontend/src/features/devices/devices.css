@@ -1,0 +1,138 @@
+.devices-section {
+  display: grid;
+  gap: 12px;
+}
+
+.device-toolbar,
+.device-views,
+.device-tools,
+.device-review,
+.device-pager,
+.device-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.device-toolbar { justify-content: space-between; }
+.device-views .media-button[aria-pressed="true"] {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--surface-muted);
+}
+
+.device-review {
+  padding: 10px 14px;
+  border: 1px solid var(--outline);
+  border-radius: var(--radius-panel);
+  background: var(--secondary-surface);
+}
+
+.device-review span { margin-right: auto; color: var(--secondary); font-weight: 600; }
+.device-panel {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--outline);
+  border-radius: var(--radius-panel);
+  background: var(--surface-card);
+}
+
+.device-list-scroll { overflow-x: auto; }
+.device-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.device-table th,
+.device-table td { padding: 10px 14px; vertical-align: middle; }
+.device-table thead { background: var(--surface-low); color: var(--text-muted); }
+.device-table th { font-weight: 600; }
+.device-table tr + tr,
+.device-table tbody tr { border-top: 1px solid var(--outline); }
+.device-table :where(td, th):first-child:has(input) { width: 44px; }
+.device-table tbody th > strong { display: block; white-space: normal; overflow-wrap: anywhere; min-width: 125px; }
+.device-code { font: 400 0.75rem / 1.5 var(--font-mono); color: var(--text-muted); }
+.device-action { text-align: right; }
+
+.device-status,
+.device-command {
+  display: inline-block;
+  padding: 3px 7px;
+  border-radius: var(--radius-control);
+  background: var(--surface-low);
+  color: var(--text-muted);
+}
+
+.device-status[data-tone="ok"],
+.device-command[data-tone="ok"] { background: var(--surface-muted); color: var(--primary); }
+.device-status[data-tone="pending"],
+.device-command[data-tone="pending"] { background: var(--secondary-surface); color: var(--secondary); }
+.device-command[data-tone="error"] { background: var(--error-surface); color: var(--error); }
+.device-command { padding: 10px; font-weight: 600; }
+
+.device-empty,
+.device-pager { padding: 12px 14px; color: var(--text-muted); }
+.device-pager { justify-content: flex-end; }
+.device-panel > .device-pager { border-top: 1px solid var(--outline); }
+
+.device-skeleton-row {
+  display: grid;
+  grid-template-columns: minmax(100px, 2fr) 1fr 1fr;
+  align-items: center;
+  gap: 16px;
+  padding: 14px;
+  min-height: 56px;
+}
+
+.device-skeleton-row + .device-skeleton-row { border-top: 1px solid var(--outline); }
+.device-skeleton-row .media-skeleton { height: 16px; width: 80%; }
+.device-error { padding: 8px 10px; border-radius: var(--radius-control); color: var(--error); background: var(--error-surface); }
+.device-help { color: var(--text-muted); font-size: 0.8125rem; }
+
+.device-form { display: grid; gap: 8px; }
+.device-form > label { margin-top: 4px; font-weight: 600; }
+.device-form :where(input:not([type="radio"]), select) {
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 8px;
+  border: 1px solid var(--outline);
+  border-radius: var(--radius-control);
+  background: var(--surface-card);
+  color: var(--text);
+}
+
+.device-form [aria-invalid="true"] { border-color: var(--error); }
+.device-dialog-actions { margin-top: 8px; justify-content: flex-end; }
+.device-media-list {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  max-height: 235px;
+  overflow-y: auto;
+  padding: 8px;
+  border: 1px solid var(--outline);
+  border-radius: var(--radius-panel);
+}
+
+.device-media-list label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 5px;
+  overflow-wrap: anywhere;
+}
+
+.device-media-list label:has(:checked) { background: var(--surface-low); }
+.device-media-list input,
+.device-table input { accent-color: var(--primary); }
+
+@media (max-width: 600px) {
+  .device-toolbar > div { width: 100%; }
+  .device-table th,
+  .device-table td { padding-inline: 9px; }
+}
