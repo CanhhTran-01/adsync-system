@@ -46,3 +46,4 @@ adsync:
       password: "${ADSYNC_MQTT_PASSWORD:}"
       provisioner-url: "tcp://127.0.0.1:${MQTT_PORT:1883}"
       provisioner-password: "${ADSYNC_MQTT_PROVISIONER_PASSWORD:}"
+      credential-key: "${ADSYNC_MQTT_CREDENTIAL_KEY:}"

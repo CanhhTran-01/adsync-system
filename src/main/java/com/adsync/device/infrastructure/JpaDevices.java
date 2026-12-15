@@ -38,6 +38,20 @@ interface JpaDevices extends JpaRepository<DeviceEntity, UUID> {
       nativeQuery = true)
   List<UUID> findPendingMqttProvisioningIds(int batchSize);
 
+  @Query(
+      value =
+          """
+      select mqtt_password_ciphertext
+      from devices
+      where id = :deviceId
+        and approval_status = 'APPROVED'
+        and operator_user_id is not null
+        and mqtt_provisioning_status = 'PENDING'
+        and mqtt_password_ciphertext is not null
+      """,
+      nativeQuery = true)
+  Optional<byte[]> findPendingMqttPasswordCiphertext(UUID deviceId);
+
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select d from DeviceEntity d where d.id = :id")
   Optional<DeviceEntity> lockById(UUID id);
@@ -80,6 +94,53 @@ interface JpaDevices extends JpaRepository<DeviceEntity, UUID> {
       """,
       nativeQuery = true)
   void reviewPending(List<UUID> ids, String decision, UUID reviewerId, Instant reviewedAt);
+
+  // Chỉ ghi bản mã lần đầu để các lần thử lại dùng cùng mật khẩu.
+  @Modifying
+  @Query(
+      value =
+          """
+      update devices
+      set mqtt_password_ciphertext = :ciphertext, updated_at = :now
+      where id = :deviceId
+        and approval_status = 'APPROVED'
+        and operator_user_id is not null
+        and mqtt_provisioning_status = 'PENDING'
+        and mqtt_password_ciphertext is null
+        and octet_length(cast(:ciphertext as bytea)) > 0
+      """,
+      nativeQuery = true)
+  int savePendingMqttPasswordIfMissing(UUID deviceId, byte[] ciphertext, Instant now);
+
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      value =
+          """
+      update devices
+      set mqtt_provisioning_status = 'PROVISIONED',
+        mqtt_provisioned_at = :provisionedAt, updated_at = :provisionedAt
+      where id = :deviceId
+        and approval_status = 'APPROVED'
+        and operator_user_id is not null
+        and mqtt_provisioning_status = 'PENDING'
+        and octet_length(mqtt_password_ciphertext) > 0
+      """,
+      nativeQuery = true)
+  int markMqttProvisioned(UUID deviceId, Instant provisionedAt);
+
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      value =
+          """
+      update devices
+      set mqtt_provisioning_status = 'FAILED', updated_at = :failedAt
+      where id = :deviceId
+        and approval_status = 'APPROVED'
+        and operator_user_id is not null
+        and mqtt_provisioning_status = 'PENDING'
+      """,
+      nativeQuery = true)
+  int markMqttProvisioningFailed(UUID deviceId, Instant failedAt);
 
   @Modifying
   @Query(
