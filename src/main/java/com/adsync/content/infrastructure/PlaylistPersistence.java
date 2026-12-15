@@ -26,6 +26,11 @@ class PlaylistPersistence implements Playlists {
   }
 
   @Override
+  public boolean existsById(UUID id) {
+    return playlists.existsById(id);
+  }
+
+  @Override
   public Page<Playlist> findAll(Pageable page) {
     return playlists.findAll(page).map(PlaylistEntity::toDomain);
   }

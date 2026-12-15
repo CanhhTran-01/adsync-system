@@ -39,6 +39,11 @@ public enum ErrorCode {
       "INVALID_PLAYLIST_ORDER",
       "Order must contain every current playlist item exactly once",
       HttpStatus.BAD_REQUEST),
+  INVALID_CAMPAIGN_WINDOW(
+      "INVALID_CAMPAIGN_WINDOW",
+      "Campaign end time must be after its start time",
+      HttpStatus.BAD_REQUEST),
+  CAMPAIGN_NOT_FOUND("CAMPAIGN_NOT_FOUND", "Campaign was not found", HttpStatus.NOT_FOUND),
   DEVICE_NOT_FOUND("DEVICE_NOT_FOUND", "Device was not found", HttpStatus.NOT_FOUND),
   INVALID_DEVICE_API_TOKEN(
       "INVALID_DEVICE_API_TOKEN", "A valid device API token is required", HttpStatus.UNAUTHORIZED),

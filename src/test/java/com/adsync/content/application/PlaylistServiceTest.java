@@ -59,6 +59,23 @@ class PlaylistServiceTest {
   }
 
   @Test
+  void canCheckPlaylistExistenceWithoutLoadingItsItems() {
+    when(playlists.existsById(playlist.id())).thenReturn(true);
+
+    service.requireExists(playlist.id());
+
+    verify(playlists, never()).findDetail(any());
+  }
+
+  @Test
+  void requiresAnExistingPlaylist() {
+    assertThatThrownBy(() -> service.requireExists(playlist.id()))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.PLAYLIST_NOT_FOUND));
+  }
+
+  @Test
   void appendsReadyMediaUsingASeparateItemIdForTheSameMedia() {
     givenItems(first);
     when(mediaAssets.findById(mediaId)).thenReturn(Optional.of(media(Status.READY)));

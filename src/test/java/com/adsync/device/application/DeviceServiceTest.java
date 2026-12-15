@@ -381,6 +381,53 @@ class DeviceServiceTest {
     verifyNoInteractions(devices);
   }
 
+  @Test
+  void acceptsApprovedDevicesAssignedToTheUser() {
+    var first = deviceWithApproval(ApprovalStatus.APPROVED);
+    var second = deviceWithApproval(ApprovalStatus.APPROVED);
+    var ids = List.of(first.id(), second.id());
+    when(devices.findAllById(ids)).thenReturn(List.of(second, first));
+
+    service.requireApprovedAssignments(user, ids);
+
+    verify(devices).findAllById(ids);
+  }
+
+  @Test
+  void skipsTheDeviceLookupWhenThereAreNoTargets() {
+    service.requireApprovedAssignments(user, List.of());
+
+    verifyNoInteractions(devices);
+  }
+
+  @ParameterizedTest
+  @EnumSource(
+      value = ApprovalStatus.class,
+      names = {"PENDING", "REJECTED"})
+  void rejectsAssignmentsThatAreNotApproved(ApprovalStatus approvalStatus) {
+    var device = deviceWithApproval(approvalStatus);
+    var ids = List.of(device.id());
+    when(devices.findAllById(ids)).thenReturn(List.of(device));
+
+    assertThatThrownBy(() -> service.requireApprovedAssignments(user, ids))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.DEVICE_NOT_APPROVED));
+  }
+
+  @Test
+  void hidesDevicesAssignedToAnotherUser() {
+    var other = new CurrentUser(UUID.randomUUID(), "other@example.test", "Other", Role.USER);
+    var device = deviceWithApproval(ApprovalStatus.APPROVED);
+    var ids = List.of(device.id());
+    when(devices.findAllById(ids)).thenReturn(List.of(device));
+
+    assertThatThrownBy(() -> service.requireApprovedAssignments(other, ids))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.DEVICE_NOT_FOUND));
+  }
+
   private Device deviceWithApproval(ApprovalStatus approvalStatus) {
     return new Device(
         UUID.randomUUID(),

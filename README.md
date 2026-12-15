@@ -87,6 +87,30 @@ Invoke-RestMethod -Uri $playlistUrl -Headers $headers
 
 Signed-in users can list playlists at `GET /api/v1/playlists?page=0&size=20` and open details. Details include the `playlist` metadata and its ordered `items`. Administrators can append `READY` media, remove a playlist item, or send all current `itemIds` in the desired order to `PATCH /api/v1/playlists/{playlistId}/items/reorder`. Positions start at 1 and remain contiguous after a removal. Reusing media creates a separate playlist item each time.
 
+## Create a campaign draft
+
+Sign in as a `USER` and use that login response for `$login`. Use a playlist that an administrator has already created. The backend takes ownership from the signed-in account.
+
+```powershell
+$api = 'http://localhost:8083/api/v1'
+$headers = @{ Authorization = "Bearer $($login.accessToken)" }
+$playlists = Invoke-RestMethod -Uri "$api/playlists" -Headers $headers
+$start = [DateTime]::UtcNow.AddMinutes(5)
+$body = @{
+    playlistId = $playlists.items[0].playlistId
+    name = 'Evening campaign'
+    startAt = $start.ToString('o')
+    endAt = $start.AddHours(1).ToString('o')
+    priority = 1
+} | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri "$api/campaigns" -Headers $headers `
+    -ContentType 'application/json' -Body $body
+```
+
+The response is `201 Created` and includes `campaignId`, `ownerUserId` and status `DRAFT`. You can also supply `description` and a nonnegative `targetPlayCount`.
+
+As the campaign owner, call `PUT /api/v1/campaigns/{campaignId}/devices` with `{"deviceIds":["<device-id>"]}` to replace the target set. Choose devices with approved registrations assigned to your account. Use `{"deviceIds":[]}` to clear the set. The response includes the campaign ID and saved device IDs.
+
 ## Register a device and send a playback command
 
 An `ADMIN` provisions `USER` accounts. A `USER` can submit a device registration and track its approval status. The assigned `USER` can issue `PLAY` for approved devices. The administrator can inspect any device and its command results.

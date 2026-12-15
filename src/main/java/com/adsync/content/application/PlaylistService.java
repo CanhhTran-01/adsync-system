@@ -38,6 +38,12 @@ public class PlaylistService {
     return playlists.findAll(page);
   }
 
+  public void requireExists(UUID id) {
+    if (!playlists.existsById(id)) {
+      throw new AppException(ErrorCode.PLAYLIST_NOT_FOUND);
+    }
+  }
+
   public Detail get(UUID id) {
     return playlists
         .findDetail(id)

@@ -145,6 +145,27 @@ public class DeviceService {
     return device;
   }
 
+  @Transactional(readOnly = true)
+  public void requireApprovedAssignments(CurrentUser user, List<UUID> deviceIds) {
+    requireUser(user);
+    if (deviceIds.isEmpty()) {
+      return;
+    }
+
+    var devicesById =
+        devices.findAllById(deviceIds).stream()
+            .collect(Collectors.toMap(Device::id, Function.identity()));
+    for (UUID id : deviceIds) {
+      Device device = devicesById.get(id);
+      if (device == null || !user.id().equals(device.operatorUserId())) {
+        throw new AppException(ErrorCode.DEVICE_NOT_FOUND);
+      }
+      if (device.approvalStatus() != ApprovalStatus.APPROVED) {
+        throw new AppException(ErrorCode.DEVICE_NOT_APPROVED);
+      }
+    }
+  }
+
   private static void requireAdmin(CurrentUser user) {
     if (user.role() != Role.ADMIN) {
       throw new AppException(ErrorCode.FORBIDDEN);
