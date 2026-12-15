@@ -16,6 +16,7 @@
 }
 
 .device-toolbar { justify-content: space-between; }
+.device-tools a.media-button { text-decoration: none; }
 .device-views .media-button[aria-pressed="true"] {
   border-color: var(--primary);
   color: var(--primary);

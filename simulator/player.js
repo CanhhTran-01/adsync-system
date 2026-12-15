@@ -62,6 +62,7 @@ function startSession(active, url, token, { deviceId, username, password }) {
     connected: () => {
       if (session !== active) return;
       saveConnection({ token, address: url.href });
+      get("device-token").value = "";
       setConnection("online", "Đã kết nối MQTT");
       logEvent("Đã kết nối và đăng ký topic lệnh.");
       for (const result of active.pendingAcks.values()) sendAck(active, result);
@@ -82,7 +83,6 @@ function startSession(active, url, token, { deviceId, username, password }) {
     command: body => void handleCommand(active, deviceId, body),
   });
   active.client = client;
-  get("device-token").value = "";
   get("disconnect").textContent = "Ngắt kết nối";
   setConnection("connecting", "Đang kết nối MQTT");
   try {
@@ -120,6 +120,7 @@ function restoreConnection() {
     const connection = JSON.parse(sessionStorage.getItem(connectionKey));
     if (typeof connection?.token === "string" && typeof connection.address === "string") {
       get("broker-url").value = connection.address;
+      get("device-token").value = connection.token;
       void connectWithToken(connection.token, connection.address);
     }
   } catch {

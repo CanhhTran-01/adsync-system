@@ -77,6 +77,8 @@ export function DevicesPage({ isAdmin, ...access }: DeviceAccess & { isAdmin: bo
           onClick={() => { if (item !== view) { changePage(0); setView(item); } }}>{viewLabels[item]}</button>)}
       </div>
       <div className="device-tools">
+        <a className="media-button" href="/simulator/index.html" target="_blank" rel="noopener"
+          aria-label="Mở Simulator trong tab mới">Mở Simulator</a>
         <button type="button" className="media-button" disabled={action.busy || state.status === "loading"}
           onClick={() => { action.clearError(); refresh(); }}>Tải lại</button>
         {isAdmin && <button type="button" className="media-button media-button--primary"

@@ -1,15 +1,25 @@
 const path = "/api/v1/device/mqtt-config";
 const uuidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 
-export async function waitForMqttConfiguration(token, signal, onWaiting, retryDelay = 4000) {
-  while (!signal.aborted) {
-    const response = await fetchConfiguration(token, signal);
-    if (response.status !== 409) return readConfiguration(response);
-    await response.body?.cancel();
-    onWaiting();
-    await delay(retryDelay, signal);
+export async function waitForMqttConfiguration(token, signal, onWaiting, { retryDelay = 4000, timeout = 120000 } = {}) {
+  const deadline = AbortSignal.timeout(timeout);
+  const waiting = AbortSignal.any([signal, deadline]);
+  try {
+    while (!waiting.aborted) {
+      const response = await fetchConfiguration(token, waiting);
+      if (response.status !== 409) return await readConfiguration(response);
+      await response.body?.cancel();
+      onWaiting();
+      await delay(retryDelay, waiting);
+    }
+    waiting.throwIfAborted();
+  } catch (error) {
+    signal.throwIfAborted();
+    if (deadline.aborted) {
+      throw new Error("Hết thời gian chờ cấu hình MQTT. Kiểm tra trạng thái duyệt và cấp tài khoản trong AdSync, rồi bấm Kết nối.");
+    }
+    throw error;
   }
-  signal.throwIfAborted();
 }
 
 async function fetchConfiguration(token, signal) {

@@ -10,7 +10,7 @@ Simulator chạy trên trình duyệt và nhận lệnh MQTT `PLAY` như một t
 
 ## Chạy demo
 
-1. Mở `http://localhost:8083/simulator/index.html`, dán token thiết bị và bấm **Kết nối**. Simulator sẽ gọi AdSync và thử lại khi tài khoản MQTT đang chờ duyệt hoặc cấp.
+1. Trong AdSync, vào **Thiết bị → Mở Simulator** hoặc truy cập `http://localhost:8083/simulator/index.html`. Dán token thiết bị và bấm **Kết nối**. Simulator chờ cấu hình MQTT tối đa hai phút. Nếu hết thời gian, kiểm tra trạng thái duyệt và cấp tài khoản trong danh mục thiết bị, rồi bấm **Kết nối** lại.
 2. Trong AdSync, USER chọn **Thiết bị → Thiết bị còn trống → Đăng ký**. ADMIN mở **Yêu cầu chờ duyệt**, chọn yêu cầu và bấm **Duyệt**.
 3. Simulator tự kết nối sau khi nhận cấu hình, gửi heartbeat ngay và lặp lại mỗi 10 giây. Token được lưu theo tab sau khi kết nối thành công để tự kết nối khi tải lại. Bấm **Ngắt kết nối** để xóa token của tab. Mật khẩu MQTT chỉ được dùng trong bộ nhớ.
 4. USER mở **Thiết bị của tôi**, đợi thiết bị hiện **Trực tuyến**, rồi bấm **Phát**, chọn media và bấm **Gửi lệnh phát**. Kiểm tra media xuất hiện trên Simulator và AdSync báo **Thiết bị đã xác nhận phát**. Simulator xác minh SHA-256 trước khi hiển thị. Video bắt đầu ở chế độ tắt tiếng và có thể bật tiếng trên trình phát.

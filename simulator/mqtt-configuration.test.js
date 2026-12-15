@@ -13,11 +13,11 @@ test("waits on 409 and uses the bearer token without caching the response", asyn
     assert.equal(options.headers.Authorization, "Bearer test-token");
     assert.equal(options.cache, "no-store");
     assert.equal(options.credentials, "omit");
-    assert.equal(options.signal, signal);
+    assert.equal(options.signal.aborted, false);
     return ++requests === 1 ? new Response(null, { status: 409 }) : Response.json(config);
   });
 
-  assert.deepEqual(await waitForMqttConfiguration("test-token", signal, () => waits++, 0), config);
+  assert.deepEqual(await waitForMqttConfiguration("test-token", signal, () => waits++, { retryDelay: 0 }), config);
   assert.equal(waits, 1);
   assert.equal(requests, 2);
 });
@@ -41,4 +41,36 @@ test("canceling during the wait prevents the next request", async (context) => {
 
   await assert.rejects(result, { name: "AbortError" });
   assert.equal(fetch.mock.callCount(), 1);
+});
+
+test("stops waiting when provisioning remains unavailable", async (context) => {
+  const fetch = context.mock.method(globalThis, "fetch", async () => new Response(null, { status: 409 }));
+  const { signal } = new AbortController();
+
+  await assert.rejects(waitForMqttConfiguration("test-token", signal, () => {}, {
+    retryDelay: 1000,
+    timeout: 50,
+  }), /Hết thời gian chờ cấu hình MQTT/);
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.equal(signal.aborted, false);
+});
+
+test("aborts an HTTP request that has not responded by the deadline", async (context) => {
+  let requestSignal;
+  context.mock.method(globalThis, "fetch", async (_url, { signal }) => {
+    requestSignal = signal;
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(resolve, 1000);
+      signal.addEventListener("abort", () => {
+        clearTimeout(timer);
+        reject(signal.reason);
+      }, { once: true });
+    });
+    return Response.json(config);
+  });
+  const { signal } = new AbortController();
+
+  await assert.rejects(waitForMqttConfiguration("test-token", signal, assert.fail, { timeout: 50 }),
+    /Hết thời gian chờ cấu hình MQTT/);
+  assert.equal(requestSignal.aborted, true);
 });
