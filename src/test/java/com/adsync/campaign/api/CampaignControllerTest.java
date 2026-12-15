@@ -1,7 +1,9 @@
 package com.adsync.campaign.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.adsync.campaign.api.CampaignController.CampaignDevicesResponse;
@@ -10,6 +12,8 @@ import com.adsync.campaign.api.CampaignController.CreateCampaignRequest;
 import com.adsync.campaign.api.CampaignController.ReplaceDevicesRequest;
 import com.adsync.campaign.application.CampaignService;
 import com.adsync.campaign.domain.Campaign;
+import com.adsync.campaign.domain.Campaign.Changes;
+import com.adsync.campaign.domain.Campaign.Detail;
 import com.adsync.campaign.domain.Campaign.Details;
 import com.adsync.campaign.domain.Campaign.Status;
 import com.adsync.identity.application.CurrentUser;
@@ -21,7 +25,14 @@ import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 class CampaignControllerTest {
   @Test
@@ -77,6 +88,93 @@ class CampaignControllerTest {
               "playlistId", "name", "startAt", "endAt", "priority", "targetPlayCount");
       assertThat(validator.validate(valid)).isEmpty();
     }
+  }
+
+  @Test
+  void listsCampaignsWithAStableOrderAndPaginationMetadata() {
+    var service = mock(CampaignService.class);
+    var controller = new CampaignController(service);
+    var user = new CurrentUser(UUID.randomUUID(), "user@example.test", "Operator", Role.USER);
+    UUID campaignId = UUID.randomUUID();
+    Instant now = Instant.parse("2026-12-15T10:00:00Z");
+    var details = new Details(UUID.randomUUID(), "Demo", null, now, now.plusSeconds(3600), 5, null);
+    var campaign = new Campaign(campaignId, user.id(), details, Status.DRAFT, now, now);
+    var request = PageRequest.of(1, 2, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
+    when(service.list(user, request)).thenReturn(new PageImpl<>(List.of(campaign), request, 3));
+
+    var response = controller.list(user, 1, 2);
+
+    assertThat(response.items())
+        .extracting(CampaignResponse::campaignId)
+        .containsExactly(campaignId);
+    assertThat(response.page()).isEqualTo(1);
+    assertThat(response.size()).isEqualTo(2);
+    assertThat(response.totalElements()).isEqualTo(3);
+    assertThat(response.totalPages()).isEqualTo(2);
+  }
+
+  @Test
+  void returnsCampaignDetailsAndSavedDeviceIds() {
+    var service = mock(CampaignService.class);
+    var controller = new CampaignController(service);
+    var user = new CurrentUser(UUID.randomUUID(), "user@example.test", "Operator", Role.USER);
+    UUID campaignId = UUID.randomUUID();
+    Instant now = Instant.parse("2026-12-15T10:00:00Z");
+    var details = new Details(UUID.randomUUID(), "Demo", null, now, now.plusSeconds(3600), 5, null);
+    var campaign = new Campaign(campaignId, user.id(), details, Status.DRAFT, now, now);
+    var deviceIds = List.of(UUID.randomUUID(), UUID.randomUUID());
+    when(service.get(user, campaignId)).thenReturn(new Detail(campaign, deviceIds));
+
+    var response = controller.get(campaignId, user);
+
+    assertThat(response.campaign()).isEqualTo(CampaignResponse.from(campaign));
+    assertThat(response.deviceIds()).containsExactlyElementsOf(deviceIds);
+  }
+
+  @Test
+  void appliesSuppliedFieldsAndDistinguishesNullFromOmittedValues() {
+    var service = mock(CampaignService.class);
+    var controller = new CampaignController(service);
+    var user = new CurrentUser(UUID.randomUUID(), "user@example.test", "Operator", Role.USER);
+    UUID campaignId = UUID.randomUUID();
+    Instant now = Instant.parse("2026-12-15T10:00:00Z");
+    var details =
+        new Details(UUID.randomUUID(), "Updated", null, now, now.plusSeconds(3600), 0, 5L);
+    var campaign = new Campaign(campaignId, user.id(), details, Status.DRAFT, now, now);
+    var changes = new Changes(null, "Updated", null, true, null, null, 0, null, false);
+    var request =
+        new JsonMapper()
+            .readValue(
+                """
+        {"name":"Updated","description":null,"priority":0}
+        """,
+                UpdateCampaignRequest.class);
+    when(service.update(user, campaignId, changes)).thenReturn(campaign);
+
+    assertThat(controller.update(campaignId, request, user))
+        .isEqualTo(CampaignResponse.from(campaign));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"playlistId", "name", "startAt", "endAt", "priority"})
+  void rejectsExplicitNullForRequiredCampaignFields(String property) {
+    var json = new JsonMapper();
+    String payload = "{\"%s\":null}".formatted(property);
+
+    assertThatThrownBy(() -> json.readValue(payload, UpdateCampaignRequest.class))
+        .isInstanceOf(JacksonException.class);
+  }
+
+  @Test
+  void deletesTheRequestedCampaignAsTheAuthenticatedUser() {
+    var service = mock(CampaignService.class);
+    var controller = new CampaignController(service);
+    var user = new CurrentUser(UUID.randomUUID(), "user@example.test", "Operator", Role.USER);
+    UUID campaignId = UUID.randomUUID();
+
+    controller.delete(campaignId, user);
+
+    verify(service).delete(user, campaignId);
   }
 
   @Test

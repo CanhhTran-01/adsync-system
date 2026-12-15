@@ -8,6 +8,11 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.adsync.campaign.domain.Campaign;
+import com.adsync.campaign.domain.Campaign.Detail;
+import com.adsync.campaign.domain.Campaign.Details;
+import com.adsync.campaign.domain.Campaign.Status;
+import com.adsync.campaign.infrastructure.JpaCampaigns.DetailRow;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
 import java.time.Instant;
@@ -17,12 +22,15 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 
 @ExtendWith(MockitoExtension.class)
 class CampaignPersistenceTest {
   private static final Instant UPDATED_AT = Instant.parse("2026-12-15T10:00:00Z");
 
   @Mock private EntityManager entityManager;
+  @Mock private JpaCampaigns campaigns;
   @Mock private TypedQuery<CampaignDeviceEntity> deviceQuery;
 
   private final UUID campaignId = UUID.randomUUID();
@@ -32,8 +40,89 @@ class CampaignPersistenceTest {
       new CampaignDeviceEntity(campaignId, UUID.randomUUID());
 
   @Test
+  void mapsTheOwnerFilteredPageToCampaigns() {
+    var persistence = new CampaignPersistence(entityManager, campaigns);
+    var campaign = sampleCampaign();
+    var page = PageRequest.of(0, 1);
+    when(campaigns.findAllByOwnerUserId(campaign.ownerUserId(), page))
+        .thenReturn(new PageImpl<>(List.of(new CampaignEntity(campaign)), page, 4));
+
+    var result = persistence.listForOwner(campaign.ownerUserId(), page);
+
+    assertThat(result.getContent()).containsExactly(campaign);
+    assertThat(result.getTotalElements()).isEqualTo(4);
+  }
+
+  @Test
+  void mapsDetailRowsToACampaignWithTargets() {
+    var persistence = new CampaignPersistence(entityManager, campaigns);
+    var campaign = sampleCampaign();
+    var entity = new CampaignEntity(campaign);
+    UUID firstDevice = UUID.randomUUID();
+    UUID secondDevice = UUID.randomUUID();
+    when(campaigns.findDetailRows(campaignId, campaign.ownerUserId()))
+        .thenReturn(
+            List.of(new DetailRow(entity, firstDevice), new DetailRow(entity, secondDevice)));
+
+    assertThat(persistence.findDetailForOwner(campaignId, campaign.ownerUserId()))
+        .contains(new Detail(campaign, List.of(firstDevice, secondDevice)));
+  }
+
+  @Test
+  void distinguishesAnEmptyTargetSetFromAMissingCampaign() {
+    var persistence = new CampaignPersistence(entityManager, campaigns);
+    var campaign = sampleCampaign();
+    when(campaigns.findDetailRows(campaignId, campaign.ownerUserId()))
+        .thenReturn(List.of(new DetailRow(new CampaignEntity(campaign), null)));
+
+    assertThat(persistence.findDetailForOwner(campaignId, campaign.ownerUserId()))
+        .contains(new Detail(campaign, List.of()));
+    assertThat(persistence.findDetailForOwner(UUID.randomUUID(), campaign.ownerUserId())).isEmpty();
+  }
+
+  @Test
+  void updatesTheLockedEntityDetailsAndTimestamp() {
+    var persistence = new CampaignPersistence(entityManager, campaigns);
+    var original = sampleCampaign();
+    var entity = new CampaignEntity(original);
+    var details =
+        new Details(
+            UUID.randomUUID(),
+            "Updated",
+            "Description",
+            UPDATED_AT,
+            UPDATED_AT.plusSeconds(120),
+            0,
+            null);
+    var updated =
+        new Campaign(
+            campaignId,
+            original.ownerUserId(),
+            details,
+            original.status(),
+            original.createdAt(),
+            UPDATED_AT.plusSeconds(1));
+    when(entityManager.getReference(CampaignEntity.class, campaignId)).thenReturn(entity);
+
+    persistence.update(updated);
+
+    assertThat(entity.toDomain()).isEqualTo(updated);
+  }
+
+  @Test
+  void removesTheCampaignEntityForTheRequestedId() {
+    var persistence = new CampaignPersistence(entityManager, campaigns);
+    var entity = new CampaignEntity(sampleCampaign());
+    when(entityManager.getReference(CampaignEntity.class, campaignId)).thenReturn(entity);
+
+    persistence.delete(campaignId);
+
+    verify(entityManager).remove(entity);
+  }
+
+  @Test
   void replacesOnlyChangedTargetsAndUpdatesTheCampaignTimestamp(@Mock CampaignEntity campaign) {
-    var persistence = new CampaignPersistence(entityManager);
+    var persistence = new CampaignPersistence(entityManager, campaigns);
     UUID added = UUID.randomUUID();
     givenCurrentTargets();
     when(entityManager.getReference(CampaignEntity.class, campaignId)).thenReturn(campaign);
@@ -52,7 +141,7 @@ class CampaignPersistenceTest {
 
   @Test
   void retryingWithTheSameTargetsDoesNotChangeRowsOrTimestamp() {
-    var persistence = new CampaignPersistence(entityManager);
+    var persistence = new CampaignPersistence(entityManager, campaigns);
     givenCurrentTargets();
 
     persistence.replaceDevices(
@@ -68,5 +157,12 @@ class CampaignPersistenceTest {
         .thenReturn(deviceQuery);
     when(deviceQuery.setParameter("id", campaignId)).thenReturn(deviceQuery);
     when(deviceQuery.getResultList()).thenReturn(List.of(retained, removed));
+  }
+
+  private Campaign sampleCampaign() {
+    var details =
+        new Details(UUID.randomUUID(), "Demo", null, UPDATED_AT, UPDATED_AT.plusSeconds(60), 1, 5L);
+    return new Campaign(
+        campaignId, UUID.randomUUID(), details, Status.DRAFT, UPDATED_AT, UPDATED_AT);
   }
 }

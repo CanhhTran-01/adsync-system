@@ -2,10 +2,13 @@ package com.adsync.campaign.api;
 
 import com.adsync.campaign.application.CampaignService;
 import com.adsync.campaign.domain.Campaign;
+import com.adsync.campaign.domain.Campaign.Detail;
 import com.adsync.campaign.domain.Campaign.Details;
 import com.adsync.campaign.domain.Campaign.Status;
 import com.adsync.identity.application.CurrentUser;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
@@ -15,13 +18,21 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -39,6 +50,42 @@ class CampaignController {
         .body(CampaignResponse.from(campaign));
   }
 
+  @GetMapping
+  CampaignPage list(
+      @AuthenticationPrincipal CurrentUser user,
+      @RequestParam(defaultValue = "0") @Min(0) @Max(100_000) int page,
+      @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+    var pageRequest = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
+    var results = campaigns.list(user, pageRequest);
+    return new CampaignPage(
+        results.map(CampaignResponse::from).getContent(),
+        results.getNumber(),
+        results.getSize(),
+        results.getTotalElements(),
+        results.getTotalPages());
+  }
+
+  @GetMapping("/{campaignId}")
+  CampaignDetailResponse get(
+      @PathVariable UUID campaignId, @AuthenticationPrincipal CurrentUser user) {
+    Detail detail = campaigns.get(user, campaignId);
+    return new CampaignDetailResponse(CampaignResponse.from(detail.campaign()), detail.deviceIds());
+  }
+
+  @PatchMapping("/{campaignId}")
+  CampaignResponse update(
+      @PathVariable UUID campaignId,
+      @Valid @RequestBody UpdateCampaignRequest request,
+      @AuthenticationPrincipal CurrentUser user) {
+    return CampaignResponse.from(campaigns.update(user, campaignId, request.toChanges()));
+  }
+
+  @DeleteMapping("/{campaignId}")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  void delete(@PathVariable UUID campaignId, @AuthenticationPrincipal CurrentUser user) {
+    campaigns.delete(user, campaignId);
+  }
+
   @PutMapping("/{campaignId}/devices")
   CampaignDevicesResponse replaceDevices(
       @PathVariable UUID campaignId,
@@ -51,6 +98,11 @@ class CampaignController {
   record ReplaceDevicesRequest(@NotNull List<@NotNull UUID> deviceIds) {}
 
   record CampaignDevicesResponse(UUID campaignId, List<UUID> deviceIds) {}
+
+  record CampaignPage(
+      List<CampaignResponse> items, int page, int size, long totalElements, int totalPages) {}
+
+  record CampaignDetailResponse(CampaignResponse campaign, List<UUID> deviceIds) {}
 
   record CreateCampaignRequest(
       @NotNull UUID playlistId,

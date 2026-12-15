@@ -1,0 +1,26 @@
+package com.adsync.campaign.infrastructure;
+
+import java.util.List;
+import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+interface JpaCampaigns extends JpaRepository<CampaignEntity, UUID> {
+  Page<CampaignEntity> findAllByOwnerUserId(UUID ownerUserId, Pageable page);
+
+  @Query(
+      """
+      select new com.adsync.campaign.infrastructure.JpaCampaigns$DetailRow(c, d.deviceId)
+      from CampaignEntity c
+      left join CampaignDeviceEntity d on d.campaignId = c.id
+      where c.id = :campaignId and c.ownerUserId = :ownerUserId
+      order by d.deviceId
+      """)
+  List<DetailRow> findDetailRows(
+      @Param("campaignId") UUID campaignId, @Param("ownerUserId") UUID ownerUserId);
+
+  record DetailRow(CampaignEntity campaign, UUID deviceId) {}
+}

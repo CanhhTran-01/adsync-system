@@ -1,6 +1,8 @@
 package com.adsync.campaign.application;
 
 import com.adsync.campaign.domain.Campaign;
+import com.adsync.campaign.domain.Campaign.Changes;
+import com.adsync.campaign.domain.Campaign.Detail;
 import com.adsync.campaign.domain.Campaign.Details;
 import com.adsync.campaign.domain.Campaign.Status;
 import com.adsync.common.error.AppException;
@@ -14,6 +16,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,18 +40,71 @@ public class CampaignService {
     return campaign;
   }
 
+  @Transactional(readOnly = true)
+  public Page<Campaign> list(CurrentUser user, Pageable page) {
+    requireUser(user);
+    return campaigns.listForOwner(user.id(), page);
+  }
+
+  @Transactional(readOnly = true)
+  public Detail get(CurrentUser user, UUID campaignId) {
+    requireUser(user);
+    return campaigns
+        .findDetailForOwner(campaignId, user.id())
+        .orElseThrow(() -> new AppException(ErrorCode.CAMPAIGN_NOT_FOUND));
+  }
+
+  @Transactional
+  public Campaign update(CurrentUser user, UUID campaignId, Changes changes) {
+    Campaign current = requireOwnedDraftForUpdate(user, campaignId);
+
+    // Áp dụng các trường được gửi trên dữ liệu mới nhất rồi kiểm tra toàn bộ bản nháp.
+    Details details = normalize(changes.applyTo(current.details()));
+    if (details.equals(current.details())) {
+      return current;
+    }
+    if (!details.playlistId().equals(current.details().playlistId())) {
+      playlists.requireExists(details.playlistId());
+    }
+
+    Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+    var campaign =
+        new Campaign(
+            campaignId, current.ownerUserId(), details, current.status(), current.createdAt(), now);
+    campaigns.update(campaign);
+    return campaign;
+  }
+
+  @Transactional
+  public void delete(CurrentUser user, UUID campaignId) {
+    requireOwnedDraftForUpdate(user, campaignId);
+    campaigns.delete(campaignId);
+  }
+
   @Transactional
   public List<UUID> replaceDevices(CurrentUser user, UUID campaignId, List<UUID> deviceIds) {
-    requireUser(user);
-    if (!campaigns.lockOwned(campaignId, user.id())) {
-      throw new AppException(ErrorCode.CAMPAIGN_NOT_FOUND);
-    }
+    requireOwnedForUpdate(user, campaignId);
 
     // Kiểm tra quyền với toàn bộ thiết bị trước khi thay danh sách trong cùng giao dịch.
     List<UUID> distinctIds = deviceIds.stream().distinct().toList();
     devices.requireApprovedAssignments(user, distinctIds);
     campaigns.replaceDevices(campaignId, distinctIds, Instant.now().truncatedTo(ChronoUnit.MICROS));
     return distinctIds;
+  }
+
+  private Campaign requireOwnedDraftForUpdate(CurrentUser user, UUID campaignId) {
+    Campaign campaign = requireOwnedForUpdate(user, campaignId);
+    if (campaign.status() != Status.DRAFT) {
+      throw new AppException(ErrorCode.CAMPAIGN_NOT_DRAFT);
+    }
+    return campaign;
+  }
+
+  private Campaign requireOwnedForUpdate(CurrentUser user, UUID campaignId) {
+    requireUser(user);
+    return campaigns
+        .findOwnedForUpdate(campaignId, user.id())
+        .orElseThrow(() -> new AppException(ErrorCode.CAMPAIGN_NOT_FOUND));
   }
 
   private static void requireUser(CurrentUser user) {
@@ -63,12 +120,13 @@ public class CampaignService {
     if (!endAt.isAfter(startAt)) {
       throw new AppException(ErrorCode.INVALID_CAMPAIGN_WINDOW);
     }
-    if (details.targetPlayCount() != null && details.targetPlayCount() < 0) {
+    String name = details.name().strip();
+    if (name.isEmpty() || (details.targetPlayCount() != null && details.targetPlayCount() < 0)) {
       throw new AppException(ErrorCode.VALIDATION_ERROR);
     }
     return new Details(
         details.playlistId(),
-        details.name().strip(),
+        name,
         details.description(),
         startAt,
         endAt,

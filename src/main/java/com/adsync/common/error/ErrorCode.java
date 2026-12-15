@@ -44,6 +44,7 @@ public enum ErrorCode {
       "Campaign end time must be after its start time",
       HttpStatus.BAD_REQUEST),
   CAMPAIGN_NOT_FOUND("CAMPAIGN_NOT_FOUND", "Campaign was not found", HttpStatus.NOT_FOUND),
+  CAMPAIGN_NOT_DRAFT("CAMPAIGN_NOT_DRAFT", "Campaign must be a draft", HttpStatus.CONFLICT),
   DEVICE_NOT_FOUND("DEVICE_NOT_FOUND", "Device was not found", HttpStatus.NOT_FOUND),
   INVALID_DEVICE_API_TOKEN(
       "INVALID_DEVICE_API_TOKEN", "A valid device API token is required", HttpStatus.UNAUTHORIZED),

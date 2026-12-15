@@ -1,6 +1,7 @@
 package com.adsync.campaign.infrastructure;
 
 import com.adsync.campaign.domain.Campaign;
+import com.adsync.campaign.domain.Campaign.Details;
 import com.adsync.campaign.domain.Campaign.Status;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -55,9 +56,14 @@ class CampaignEntity {
   private Instant updatedAt;
 
   CampaignEntity(Campaign campaign) {
-    var details = campaign.details();
     id = campaign.id();
     ownerUserId = campaign.ownerUserId();
+    status = campaign.status();
+    createdAt = campaign.createdAt();
+    updateDetails(campaign.details(), campaign.updatedAt());
+  }
+
+  void updateDetails(Details details, Instant updatedAt) {
     playlistId = details.playlistId();
     name = details.name();
     description = details.description();
@@ -65,8 +71,12 @@ class CampaignEntity {
     endAt = details.endAt();
     priority = details.priority();
     targetPlayCount = details.targetPlayCount();
-    status = campaign.status();
-    createdAt = campaign.createdAt();
-    updatedAt = campaign.updatedAt();
+    this.updatedAt = updatedAt;
+  }
+
+  Campaign toDomain() {
+    var details =
+        new Details(playlistId, name, description, startAt, endAt, priority, targetPlayCount);
+    return new Campaign(id, ownerUserId, details, status, createdAt, updatedAt);
   }
 }

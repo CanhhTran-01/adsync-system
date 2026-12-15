@@ -12,6 +12,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.adsync.campaign.domain.Campaign;
+import com.adsync.campaign.domain.Campaign.Changes;
+import com.adsync.campaign.domain.Campaign.Detail;
 import com.adsync.campaign.domain.Campaign.Details;
 import com.adsync.campaign.domain.Campaign.Status;
 import com.adsync.common.error.AppException;
@@ -22,10 +25,13 @@ import com.adsync.identity.application.CurrentUser;
 import com.adsync.identity.domain.UserAccount.Role;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 
 class CampaignServiceTest {
   private static final Instant START = Instant.parse("2026-12-16T10:00:00Z");
@@ -106,12 +112,194 @@ class CampaignServiceTest {
   }
 
   @Test
+  void listsCampaignsUsingTheAuthenticatedUsersId() {
+    var page = PageRequest.of(0, 20);
+    var results = Page.<Campaign>empty(page);
+    when(campaigns.listForOwner(user.id(), page)).thenReturn(results);
+
+    assertThat(service.list(user, page)).isSameAs(results);
+
+    verify(campaigns).listForOwner(user.id(), page);
+  }
+
+  @Test
+  void adminCannotListCampaigns() {
+    var admin = new CurrentUser(UUID.randomUUID(), "admin@example.test", "Admin", Role.ADMIN);
+    var page = PageRequest.of(0, 20);
+
+    assertThatThrownBy(() -> service.list(admin, page))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
+    verifyNoInteractions(campaigns);
+  }
+
+  @Test
+  void getsCampaignAndTargetsUsingTheAuthenticatedUsersId() {
+    UUID campaignId = UUID.randomUUID();
+    var details = new Details(playlistId, "Lobby ads", null, START, END, 0, null);
+    var campaign = new Campaign(campaignId, user.id(), details, Status.DRAFT, START, START);
+    var detail = new Detail(campaign, List.of(UUID.randomUUID()));
+    when(campaigns.findDetailForOwner(campaignId, user.id())).thenReturn(Optional.of(detail));
+
+    assertThat(service.get(user, campaignId)).isEqualTo(detail);
+    verify(campaigns).findDetailForOwner(campaignId, user.id());
+  }
+
+  @Test
+  void returnsNotFoundWhenNoCampaignMatchesTheOwnerAndId() {
+    UUID campaignId = UUID.randomUUID();
+    when(campaigns.findDetailForOwner(campaignId, user.id())).thenReturn(Optional.empty());
+
+    assertThatThrownBy(() -> service.get(user, campaignId))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.CAMPAIGN_NOT_FOUND));
+  }
+
+  @Test
+  void adminCannotReadCampaignDetails() {
+    var admin = new CurrentUser(UUID.randomUUID(), "admin@example.test", "Admin", Role.ADMIN);
+
+    assertThatThrownBy(() -> service.get(admin, UUID.randomUUID()))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
+    verifyNoInteractions(campaigns);
+  }
+
+  @Test
+  void updatesOnlySuppliedFieldsAndKeepsCampaignIdentity() {
+    UUID campaignId = UUID.randomUUID();
+    var current = lockedCampaign(campaignId);
+    var changes = new Changes(null, " New name ", null, false, null, null, null, null, false);
+
+    var updated = service.update(user, campaignId, changes);
+
+    assertThat(updated.details())
+        .isEqualTo(new Details(playlistId, "New name", "Demo", START, END, 3, 25L));
+    assertThat(updated.id()).isEqualTo(current.id());
+    assertThat(updated.ownerUserId()).isEqualTo(current.ownerUserId());
+    assertThat(updated.createdAt()).isEqualTo(current.createdAt());
+    assertThat(updated.status()).isEqualTo(current.status());
+    assertThat(updated.updatedAt()).isAfter(current.updatedAt());
+    verify(campaigns).update(updated);
+    verifyNoInteractions(playlists, devices);
+  }
+
+  @Test
+  void validatesTheNewPlaylistAndClearsExplicitlyNullOptionalFields() {
+    UUID campaignId = UUID.randomUUID();
+    UUID newPlaylist = UUID.randomUUID();
+    lockedCampaign(campaignId);
+    var changes = new Changes(newPlaylist, null, null, true, null, null, null, null, true);
+
+    var updated = service.update(user, campaignId, changes);
+
+    assertThat(updated.details())
+        .isEqualTo(new Details(newPlaylist, "Lobby ads", null, START, END, 3, null));
+    var calls = inOrder(playlists, campaigns);
+    calls.verify(playlists).requireExists(newPlaylist);
+    calls.verify(campaigns).update(updated);
+  }
+
+  @Test
+  void validatesTheTimeWindowAfterMergingWithTheStoredValues() {
+    UUID campaignId = UUID.randomUUID();
+    lockedCampaign(campaignId);
+    var changes = new Changes(null, null, null, false, END, null, null, null, false);
+
+    assertThatThrownBy(() -> service.update(user, campaignId, changes))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.INVALID_CAMPAIGN_WINDOW));
+    verify(campaigns, never()).update(any());
+  }
+
+  @Test
+  void rejectsABlankNameWithoutUpdatingTheCampaign() {
+    UUID campaignId = UUID.randomUUID();
+    lockedCampaign(campaignId);
+    var changes = new Changes(null, "  ", null, false, null, null, null, null, false);
+
+    assertThatThrownBy(() -> service.update(user, campaignId, changes))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR));
+    verify(campaigns, never()).update(any());
+  }
+
+  @Test
+  void rejectsAnUnknownPlaylistWithoutUpdatingTheCampaign() {
+    UUID campaignId = UUID.randomUUID();
+    UUID newPlaylist = UUID.randomUUID();
+    lockedCampaign(campaignId);
+    var changes = new Changes(newPlaylist, null, null, false, null, null, null, null, false);
+    doThrow(new AppException(ErrorCode.PLAYLIST_NOT_FOUND))
+        .when(playlists)
+        .requireExists(newPlaylist);
+
+    assertThatThrownBy(() -> service.update(user, campaignId, changes))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.PLAYLIST_NOT_FOUND));
+    verify(campaigns, never()).update(any());
+  }
+
+  @Test
+  void keepsTheTimestampWhenThePatchMakesNoChanges() {
+    UUID campaignId = UUID.randomUUID();
+    var current = lockedCampaign(campaignId);
+    var changes = new Changes(null, " Lobby ads ", null, false, null, null, null, null, false);
+
+    assertThat(service.update(user, campaignId, changes)).isSameAs(current);
+
+    verify(campaigns, never()).update(any());
+  }
+
+  @Test
+  void deletesAnOwnedDraftAfterLockingIt() {
+    UUID campaignId = UUID.randomUUID();
+    lockedCampaign(campaignId);
+
+    service.delete(user, campaignId);
+
+    var calls = inOrder(campaigns);
+    calls.verify(campaigns).findOwnedForUpdate(campaignId, user.id());
+    calls.verify(campaigns).delete(campaignId);
+    verifyNoInteractions(playlists, devices);
+  }
+
+  @Test
+  void returnsNotFoundForADeleteOutsideTheUsersOwnership() {
+    UUID campaignId = UUID.randomUUID();
+    when(campaigns.findOwnedForUpdate(campaignId, user.id())).thenReturn(Optional.empty());
+
+    assertThatThrownBy(() -> service.delete(user, campaignId))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.CAMPAIGN_NOT_FOUND));
+    verify(campaigns, never()).delete(any());
+  }
+
+  @Test
+  void adminCannotDeleteACampaign() {
+    var admin = new CurrentUser(UUID.randomUUID(), "admin@example.test", "Admin", Role.ADMIN);
+
+    assertThatThrownBy(() -> service.delete(admin, UUID.randomUUID()))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
+    verifyNoInteractions(campaigns);
+  }
+
+  @Test
   void replacesTargetsAfterLockingTheCampaignAndValidatingDistinctDevices() {
     UUID campaignId = UUID.randomUUID();
     UUID firstDevice = UUID.randomUUID();
     UUID secondDevice = UUID.randomUUID();
     var distinctIds = List.of(firstDevice, secondDevice);
-    when(campaigns.lockOwned(campaignId, user.id())).thenReturn(true);
+    lockedCampaign(campaignId);
 
     assertThat(
             service.replaceDevices(
@@ -119,7 +307,7 @@ class CampaignServiceTest {
         .isEqualTo(distinctIds);
 
     var calls = inOrder(campaigns, devices);
-    calls.verify(campaigns).lockOwned(campaignId, user.id());
+    calls.verify(campaigns).findOwnedForUpdate(campaignId, user.id());
     calls.verify(devices).requireApprovedAssignments(user, distinctIds);
     calls.verify(campaigns).replaceDevices(eq(campaignId), eq(distinctIds), any(Instant.class));
   }
@@ -127,7 +315,7 @@ class CampaignServiceTest {
   @Test
   void anEmptyDeviceListClearsTheCampaignTargets() {
     UUID campaignId = UUID.randomUUID();
-    when(campaigns.lockOwned(campaignId, user.id())).thenReturn(true);
+    lockedCampaign(campaignId);
 
     assertThat(service.replaceDevices(user, campaignId, List.of())).isEmpty();
 
@@ -150,7 +338,7 @@ class CampaignServiceTest {
   void keepsTheCurrentTargetsWhenAnyDeviceIsIneligible() {
     UUID campaignId = UUID.randomUUID();
     var ids = List.of(UUID.randomUUID(), UUID.randomUUID());
-    when(campaigns.lockOwned(campaignId, user.id())).thenReturn(true);
+    lockedCampaign(campaignId);
     doThrow(new AppException(ErrorCode.DEVICE_NOT_APPROVED))
         .when(devices)
         .requireApprovedAssignments(user, ids);
@@ -160,5 +348,13 @@ class CampaignServiceTest {
             AppException.class,
             error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.DEVICE_NOT_APPROVED));
     verify(campaigns, never()).replaceDevices(any(), any(), any());
+  }
+
+  private Campaign lockedCampaign(UUID campaignId) {
+    var details = new Details(playlistId, "Lobby ads", "Demo", START, END, 3, 25L);
+    var campaign =
+        new Campaign(campaignId, user.id(), details, Status.DRAFT, Instant.EPOCH, Instant.EPOCH);
+    when(campaigns.findOwnedForUpdate(campaignId, user.id())).thenReturn(Optional.of(campaign));
+    return campaign;
   }
 }

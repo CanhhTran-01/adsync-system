@@ -2,20 +2,27 @@ package com.adsync.campaign.infrastructure;
 
 import com.adsync.campaign.application.Campaigns;
 import com.adsync.campaign.domain.Campaign;
+import com.adsync.campaign.domain.Campaign.Detail;
+import com.adsync.campaign.infrastructure.JpaCampaigns.DetailRow;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 
 @Repository
 @RequiredArgsConstructor
 class CampaignPersistence implements Campaigns {
   private final EntityManager entityManager;
+  private final JpaCampaigns campaigns;
 
   @Override
   public void create(Campaign campaign) {
@@ -23,17 +30,47 @@ class CampaignPersistence implements Campaigns {
   }
 
   @Override
-  public boolean lockOwned(UUID campaignId, UUID ownerUserId) {
-    // Khóa chiến dịch để các lần thay danh sách thiết bị không ghi xen kẽ.
-    return entityManager
+  public Page<Campaign> listForOwner(UUID ownerUserId, Pageable page) {
+    return campaigns.findAllByOwnerUserId(ownerUserId, page).map(CampaignEntity::toDomain);
+  }
+
+  @Override
+  public Optional<Detail> findDetailForOwner(UUID campaignId, UUID ownerUserId) {
+    // Đọc chiến dịch và thiết bị trong cùng truy vấn để kết quả nhất quán khi có cập nhật.
+    List<DetailRow> rows = campaigns.findDetailRows(campaignId, ownerUserId);
+    if (rows.isEmpty()) {
+      return Optional.empty();
+    }
+    var deviceIds = rows.stream().map(DetailRow::deviceId).filter(Objects::nonNull).toList();
+    return Optional.of(new Detail(rows.getFirst().campaign().toDomain(), deviceIds));
+  }
+
+  @Override
+  public Optional<Campaign> findOwnedForUpdate(UUID campaignId, UUID ownerUserId) {
+    // Khóa cùng một hàng khi cập nhật, xóa hoặc thay danh sách thiết bị.
+    var campaign =
+        entityManager
             .createQuery(
                 "select c from CampaignEntity c where c.id = :id and c.ownerUserId = :owner",
                 CampaignEntity.class)
             .setParameter("id", campaignId)
             .setParameter("owner", ownerUserId)
             .setLockMode(LockModeType.PESSIMISTIC_WRITE)
-            .getSingleResultOrNull()
-        != null;
+            .getSingleResultOrNull();
+    return Optional.ofNullable(campaign).map(CampaignEntity::toDomain);
+  }
+
+  @Override
+  public void update(Campaign campaign) {
+    entityManager
+        .getReference(CampaignEntity.class, campaign.id())
+        .updateDetails(campaign.details(), campaign.updatedAt());
+  }
+
+  @Override
+  public void delete(UUID campaignId) {
+    // Khóa ngoại xóa các liên kết thiết bị cùng với chiến dịch.
+    entityManager.remove(entityManager.getReference(CampaignEntity.class, campaignId));
   }
 
   @Override

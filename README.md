@@ -109,6 +109,14 @@ Invoke-RestMethod -Method Post -Uri "$api/campaigns" -Headers $headers `
 
 The response is `201 Created` and includes `campaignId`, `ownerUserId` and status `DRAFT`. You can also supply `description` and a nonnegative `targetPlayCount`.
 
+Use `GET /api/v1/campaigns?page=0&size=20` to list campaigns owned by the signed-in `USER`, newest first. The response contains `items`, `page`, `size`, `totalElements`, and `totalPages`.
+
+Use `GET /api/v1/campaigns/{campaignId}` as the campaign owner to read its `campaign` details and saved `deviceIds`. A campaign with no targets returns an empty `deviceIds` array.
+
+Use `PATCH /api/v1/campaigns/{campaignId}` to edit a draft. Send only the fields you want to change, such as `{"name":"Evening campaign","targetPlayCount":null}` to rename it and clear its play target.
+
+Use `DELETE /api/v1/campaigns/{campaignId}` as the owner to remove a draft and its target links. The endpoint returns `204 No Content` on success. Its playlist and devices remain available.
+
 As the campaign owner, call `PUT /api/v1/campaigns/{campaignId}/devices` with `{"deviceIds":["<device-id>"]}` to replace the target set. Choose devices with approved registrations assigned to your account. Use `{"deviceIds":[]}` to clear the set. The response includes the campaign ID and saved device IDs.
 
 ## Register a device and send a playback command
