@@ -1,5 +1,5 @@
 import type { ApiPage } from "../../api/request";
-import type { DeviceListItem, DeviceView, MqttProvisioningStatus } from "./api";
+import type { Device, MqttProvisioningStatus } from "./api";
 
 const lastSeenFormat = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" });
 const mqttProvisioningBadges = {
@@ -9,60 +9,47 @@ const mqttProvisioningBadges = {
   FAILED: { label: "Cấp thất bại", tone: "error" },
 } satisfies Record<MqttProvisioningStatus, { label: string; tone: string }>;
 
-export function DeviceList({ items, view, selected, disabled, onSelect, onSelectPage, onDevice }: {
-  items: DeviceListItem[];
-  view: DeviceView;
-  selected: string[];
-  disabled: boolean;
-  onSelect: (id: string, checked: boolean) => void;
-  onSelectPage: (checked: boolean) => void;
-  onDevice: (device: DeviceListItem) => void;
-}) {
-  const reviewing = view === "pending";
-  const showingStatus = view !== "available";
-  const showingProvisioning = view === "catalog";
+export type DeviceAction = { type: "assign" | "token" | "play"; device: Device };
 
+export function DeviceList({ items, isAdmin, onAction }: {
+  items: Device[];
+  isAdmin: boolean;
+  onAction: (action: DeviceAction) => void;
+}) {
   return <div className="device-list-scroll">
     <table className="device-table">
       <thead><tr>
-        {reviewing && <th scope="col"><input type="checkbox" aria-label="Chọn tất cả yêu cầu trên trang"
-          checked={selected.length === items.length} disabled={disabled}
-          onChange={(event) => onSelectPage(event.currentTarget.checked)} /></th>}
         <th scope="col">Thiết bị</th>
-        {reviewing && <th scope="col">ID người đăng ký</th>}
-        {showingStatus && <>
-          <th scope="col">Đăng ký</th><th scope="col">Kết nối</th>
-          {showingProvisioning && <th scope="col">Cấp tài khoản MQTT</th>}
-          <th scope="col">Heartbeat gần nhất</th>
-        </>}
-        {!reviewing && <th scope="col" className="device-action">Thao tác</th>}
+        {isAdmin && <th scope="col">Phân công</th>}
+        <th scope="col">Kết nối</th>
+        {isAdmin && <th scope="col">Cấp tài khoản MQTT</th>}
+        <th scope="col">Heartbeat gần nhất</th>
+        <th scope="col" className="device-action">Thao tác</th>
       </tr></thead>
       <tbody>{items.map((device) => {
-        const details = "approvalStatus" in device ? device : null;
-        const provisioning = details?.mqttProvisioningStatus
-          ? mqttProvisioningBadges[details.mqttProvisioningStatus] : null;
-        const approval = details?.approvalStatus === "PENDING" ? "Chờ duyệt"
-          : details?.approvalStatus === "REJECTED" ? "Đã từ chối"
-          : details?.operatorUserId ? "Đã duyệt" : "Còn trống";
-        const actionLabel = view === "available" ? "Đăng ký" : view === "catalog" ? "Cấp token" : "Phát";
-        const canPlay = details?.status === "ONLINE" && details.approvalStatus === "APPROVED";
+        const provisioning = device.mqttProvisioningStatus
+          ? mqttProvisioningBadges[device.mqttProvisioningStatus] : null;
+        const online = device.status === "ONLINE";
         return <tr key={device.deviceId}>
-          {reviewing && <td><input type="checkbox" aria-label={`Chọn ${device.name}`}
-            checked={selected.includes(device.deviceId)} disabled={disabled}
-            onChange={(event) => onSelect(device.deviceId, event.currentTarget.checked)} /></td>}
           <th scope="row"><strong>{device.name}</strong><span className="device-code">{device.deviceCode}</span></th>
-          {reviewing && <td><span className="device-code">{details?.operatorUserId ?? "—"}</span></td>}
-          {showingStatus && <>
-            <td><span className="device-status" data-tone={details?.approvalStatus === "PENDING" ? "pending" : "neutral"}>{approval}</span></td>
-            <td><span className="device-status" data-tone={details?.status === "ONLINE" ? "ok" : "neutral"}>
-              {details?.status === "ONLINE" ? "Trực tuyến" : "Ngoại tuyến"}
-            </span></td>
-            {showingProvisioning && <td>{provisioning
-              ? <span className="device-status" data-tone={provisioning.tone}>{provisioning.label}</span> : "—"}</td>}
-            <td>{details?.lastSeenAt ? <time dateTime={details.lastSeenAt}>{lastSeenFormat.format(new Date(details.lastSeenAt))}</time> : "—"}</td>
-          </>}
-          {!reviewing && <td className="device-action"><button type="button" className="media-button"
-            disabled={disabled || (view === "mine" && !canPlay)} onClick={() => onDevice(device)}>{actionLabel}</button></td>}
+          {isAdmin && <td><span className="device-status" data-tone={device.operatorUserId ? "ok" : "neutral"}>
+            {device.operatorUserId ? "Đã gán" : "Chưa gán"}
+          </span></td>}
+          <td><span className="device-status" data-tone={online ? "ok" : "neutral"}>
+            {online ? "Trực tuyến" : "Ngoại tuyến"}
+          </span></td>
+          {isAdmin && <td>{provisioning
+            ? <span className="device-status" data-tone={provisioning.tone}>{provisioning.label}</span> : "—"}</td>}
+          <td>{device.lastSeenAt ? <time dateTime={device.lastSeenAt}>
+            {lastSeenFormat.format(new Date(device.lastSeenAt))}
+          </time> : "—"}</td>
+          <td className="device-action">{isAdmin ? <div className="device-row-actions">
+            {!device.operatorUserId && <button type="button" className="media-button"
+              onClick={() => onAction({ type: "assign", device })}>Gán thiết bị</button>}
+            <button type="button" className="media-button"
+              onClick={() => onAction({ type: "token", device })}>Cấp token</button>
+          </div> : <button type="button" className="media-button" disabled={!online}
+            onClick={() => onAction({ type: "play", device })}>Phát</button>}</td>
         </tr>;
       })}</tbody>
     </table>

@@ -1,8 +1,8 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { Dialog } from "../../components/Dialog";
-import { addDevice, issueDeviceToken } from "./api";
-import type { AvailableDevice } from "./api";
+import { addDevice, assignDevice, issueDeviceToken } from "./api";
+import type { Device } from "./api";
 import { useDeviceAction } from "./useDeviceAction";
 import type { DeviceAccess } from "./useDeviceAction";
 
@@ -51,8 +51,44 @@ export function AddDeviceDialog({ access, onDismiss, onAdded }: {
   </Dialog>;
 }
 
+export function AssignDeviceDialog({ device, access, onDismiss, onAssigned }: {
+  device: Device;
+  access: DeviceAccess;
+  onDismiss: () => void;
+  onAssigned: () => void;
+}) {
+  const action = useDeviceAction(access);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const email = String(data.get("email") ?? "").trim();
+    void action.run((signal) => assignDevice(access.accessToken, device.deviceId, email, signal), () => {
+      access.onToast({ tone: "success", message: `Đã gán thiết bị cho ${email}.` });
+      onAssigned();
+    }, "Không gán được thiết bị.");
+  }
+
+  return <Dialog title="Gán thiết bị" busy={action.busy} onDismiss={onDismiss}>
+    <form className="device-form" onSubmit={submit}>
+      <p><strong>{device.name}</strong> <span className="device-code">{device.deviceCode}</span></p>
+      <label htmlFor="device-operator-email">Email người dùng</label>
+      <input id="device-operator-email" name="email" type="email" maxLength={254} required
+        disabled={action.busy} onChange={action.clearError}
+        aria-describedby={action.errorMessage ? "device-assignment-error" : undefined} />
+      {action.errorMessage && <p role="alert" id="device-assignment-error" className="device-error">{action.errorMessage}</p>}
+      <div className="device-dialog-actions">
+        <button className="media-button" type="button" disabled={action.busy} onClick={onDismiss}>Hủy</button>
+        <button className="media-button media-button--primary" type="submit" disabled={action.busy}>
+          {action.busy ? "Đang gán…" : "Gán thiết bị"}
+        </button>
+      </div>
+    </form>
+  </Dialog>;
+}
+
 export function DeviceTokenDialog({ device, access, onDismiss }: {
-  device: AvailableDevice;
+  device: Device;
   access: DeviceAccess;
   onDismiss: () => void;
 }) {

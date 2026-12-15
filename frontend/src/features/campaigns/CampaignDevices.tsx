@@ -3,7 +3,7 @@ import { ApiRequestError } from "../../api/request";
 import { useApiQuery } from "../../api/useApiQuery";
 import { Dialog } from "../../components/Dialog";
 import { Toast } from "../../components/Toast";
-import { deviceErrorMessage, requestApprovedDevices, requestDevice } from "../devices/api";
+import { deviceErrorMessage, requestDevices, requestDevice } from "../devices/api";
 import type { Device } from "../devices/api";
 import { PlaylistPager } from "../playlists/PlaylistPager";
 import { replaceCampaignDevices } from "./api";
@@ -67,7 +67,7 @@ export function CampaignDevicesDialog({ detail, access, onDismiss, onSaved }: {
   const { accessToken, onSessionExpired } = access;
   const [selected, setSelected] = useState(() => new Set(detail.deviceIds));
   const [page, setPage] = useState(0);
-  const load = useCallback((signal: AbortSignal) => requestApprovedDevices(accessToken, page, signal), [accessToken, page]);
+  const load = useCallback((signal: AbortSignal) => requestDevices(accessToken, page, signal), [accessToken, page]);
   const devices = useApiQuery(load, onSessionExpired);
   const action = useCampaignAction(onSessionExpired);
   const result = devices.state.status === "ready" ? devices.state.data : undefined;
@@ -96,10 +96,10 @@ export function CampaignDevicesDialog({ detail, access, onDismiss, onSaved }: {
         <button className="media-button" type="button" disabled={action.busy || selected.size === 0}
           onClick={() => { setSelected(new Set()); action.clearError(); }}>Bỏ chọn tất cả</button>
       </div>
-      {devices.state.status === "loading" && <CampaignSkeleton label="Đang tải thiết bị đã duyệt" />}
+      {devices.state.status === "loading" && <CampaignSkeleton label="Đang tải thiết bị được gán" />}
       {devices.state.status === "error" && <CampaignLoadError
-        message={deviceErrorMessage(devices.state.error, "Không tải được thiết bị đã duyệt.")} onRetry={devices.refresh} />}
-      {result && (result.items.length ? <ul className="campaign-device-list campaign-device-picker" aria-label="Thiết bị đã duyệt">
+        message={deviceErrorMessage(devices.state.error, "Không tải được thiết bị được gán.")} onRetry={devices.refresh} />}
+      {result && (result.items.length ? <ul className="campaign-device-list campaign-device-picker" aria-label="Thiết bị được gán">
         {result.items.map((device) => <li key={device.deviceId}>
           <label className="campaign-device-row">
             <input type="checkbox" checked={selected.has(device.deviceId)} disabled={action.busy}
@@ -108,9 +108,9 @@ export function CampaignDevicesDialog({ detail, access, onDismiss, onSaved }: {
           </label>
         </li>)}
       </ul> : <p className="campaign-muted">{result.totalElements === 0
-        ? "Tài khoản của bạn chưa có thiết bị đã duyệt." : "Trang này không còn thiết bị."}</p>)}
+        ? "Tài khoản của bạn chưa được gán thiết bị." : "Trang này không còn thiết bị."}</p>)}
       {controls && <PlaylistPager page={controls} disabled={!result || action.busy}
-        label="Phân trang thiết bị đã duyệt" onPage={setPage} />}
+        label="Phân trang thiết bị được gán" onPage={setPage} />}
       {result && page > 0 && result.items.length === 0 && <button type="button" className="media-button"
         disabled={action.busy} onClick={() => setPage(0)}>Về trang đầu</button>}
       {action.failure && <p role="alert" className="media-inline-error">{action.failure.message}</p>}

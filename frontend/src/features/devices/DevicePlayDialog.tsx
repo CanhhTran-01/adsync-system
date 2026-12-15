@@ -3,7 +3,7 @@ import { useApiQuery } from "../../api/useApiQuery";
 import { Dialog } from "../../components/Dialog";
 import { requestMediaPage } from "../media/api";
 import { commandLabels, deviceErrorMessage, playOnDevice, requestCommand } from "./api";
-import type { AvailableDevice, DeviceCommand } from "./api";
+import type { Device, DeviceCommand } from "./api";
 import { DevicePager, DeviceSkeleton } from "./DeviceList";
 import { useDeviceAction } from "./useDeviceAction";
 import type { DeviceAccess } from "./useDeviceAction";
@@ -12,7 +12,7 @@ const commandPoll = { interval: 1000, while: ({ status }: DeviceCommand) => stat
 
 export function DevicePlayDialog({ access, device, onDismiss }: {
   access: DeviceAccess;
-  device: AvailableDevice;
+  device: Device;
   onDismiss: () => void;
 }) {
   const action = useDeviceAction(access);

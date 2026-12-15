@@ -113,7 +113,6 @@ const errors: Record<string, string> = {
   CAMPAIGN_NOT_DRAFT: "Chiến dịch đã rời trạng thái nháp. Hãy tải lại chi tiết.",
   PLAYLIST_NOT_FOUND: "Playlist đã chọn không còn tồn tại. Hãy chọn playlist khác.",
   INVALID_CAMPAIGN_WINDOW: "Thời điểm kết thúc phải sau thời điểm bắt đầu.",
-  DEVICE_NOT_APPROVED: "Có thiết bị chưa được duyệt. Hãy kiểm tra danh sách và thử lại.",
   DEVICE_NOT_FOUND: "Có thiết bị không còn được gán cho bạn. Hãy kiểm tra và bỏ thiết bị đó khỏi lựa chọn.",
   VALIDATION_ERROR: "Thông tin chưa hợp lệ. Hãy kiểm tra các trường và thử lại.",
 };
