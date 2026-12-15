@@ -44,10 +44,10 @@ class PlaylistPersistence implements Playlists {
             first -> {
               var items =
                   rows.stream()
-                      .filter(row -> row.getItem() != null)
-                      .map(row -> row.getItem().toDomain(row.getOriginalName(), row.getMediaType()))
+                      .filter(row -> row.item() != null)
+                      .map(row -> row.item().toDomain(row.originalName(), row.mediaType()))
                       .toList();
-              return new Detail(first.getPlaylist().toDomain(), items);
+              return new Detail(first.playlist().toDomain(), items);
             });
   }
 

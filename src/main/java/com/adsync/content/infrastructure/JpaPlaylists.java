@@ -13,7 +13,8 @@ import org.springframework.data.repository.query.Param;
 interface JpaPlaylists extends JpaRepository<PlaylistEntity, UUID> {
   @Query(
       """
-      select p as playlist, i as item, m.originalName as originalName, m.mediaType as mediaType
+      select new com.adsync.content.infrastructure.JpaPlaylists$DetailRow(
+        p, i, m.originalName, m.mediaType)
       from PlaylistEntity p
       left join PlaylistItemEntity i on i.playlist = p
       left join MediaAssetEntity m on m.id = i.mediaAssetId
@@ -26,13 +27,6 @@ interface JpaPlaylists extends JpaRepository<PlaylistEntity, UUID> {
   @Query("select playlist from PlaylistEntity playlist where playlist.id = :id")
   Optional<PlaylistEntity> lockById(@Param("id") UUID id);
 
-  interface DetailRow {
-    PlaylistEntity getPlaylist();
-
-    PlaylistItemEntity getItem();
-
-    String getOriginalName();
-
-    Type getMediaType();
-  }
+  record DetailRow(
+      PlaylistEntity playlist, PlaylistItemEntity item, String originalName, Type mediaType) {}
 }

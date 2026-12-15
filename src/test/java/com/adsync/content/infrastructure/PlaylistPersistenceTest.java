@@ -33,7 +33,8 @@ class PlaylistPersistenceTest {
   @Test
   void assemblesOrderedItemsAndMediaMetadataFromDetailRows() {
     Item first = item(1);
-    Item second = item(2);
+    Item second =
+        new Item(UUID.randomUUID(), UUID.randomUUID(), "lobby.mp4", Type.VIDEO, 2, CREATED_AT);
     var rows = List.of(row(first), row(second));
     when(playlists.findDetailRows(playlist.id())).thenReturn(rows);
 
@@ -43,8 +44,7 @@ class PlaylistPersistenceTest {
 
   @Test
   void distinguishesAnEmptyPlaylistFromAMissingPlaylist() {
-    var empty = mock(DetailRow.class);
-    when(empty.getPlaylist()).thenReturn(entity);
+    var empty = new DetailRow(entity, null, null, null);
     when(playlists.findDetailRows(playlist.id())).thenReturn(List.of(empty));
 
     assertThat(persistence.findDetail(playlist.id())).contains(new Detail(playlist, List.of()));
@@ -92,12 +92,8 @@ class PlaylistPersistenceTest {
   }
 
   private DetailRow row(Item item) {
-    var row = mock(DetailRow.class);
-    when(row.getPlaylist()).thenReturn(entity);
-    when(row.getItem()).thenReturn(new PlaylistItemEntity(entity, item));
-    when(row.getOriginalName()).thenReturn(MEDIA_NAME);
-    when(row.getMediaType()).thenReturn(Type.IMAGE);
-    return row;
+    return new DetailRow(
+        entity, new PlaylistItemEntity(entity, item), item.originalName(), item.mediaType());
   }
 
   private Item item(int position) {
