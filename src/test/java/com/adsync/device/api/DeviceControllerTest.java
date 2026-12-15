@@ -1,6 +1,8 @@
 package com.adsync.device.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -9,19 +11,33 @@ import com.adsync.device.api.DeviceController.DeviceApiTokenResponse;
 import com.adsync.device.application.DevicePlayback;
 import com.adsync.device.application.DeviceService;
 import com.adsync.device.application.DeviceTelemetry;
+import com.adsync.device.domain.Device;
+import com.adsync.device.domain.Device.MqttProvisioning;
+import com.adsync.device.domain.Device.MqttProvisioningStatus;
 import com.adsync.identity.application.CurrentUser;
 import com.adsync.identity.domain.UserAccount.Role;
+import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.http.HttpStatus;
+import tools.jackson.databind.json.JsonMapper;
 
 class DeviceControllerTest {
+  private final DeviceService devices = mock(DeviceService.class);
+  private final DeviceController controller =
+      new DeviceController(devices, mock(DeviceTelemetry.class), mock(DevicePlayback.class));
+  private final CurrentUser admin =
+      new CurrentUser(UUID.randomUUID(), "admin@example.test", "Admin", Role.ADMIN);
+  private final CurrentUser user =
+      new CurrentUser(UUID.randomUUID(), "user@example.test", "User", Role.USER);
+  private final JsonMapper json = new JsonMapper();
+
   @Test
   void returnsTheIssuedTokenInANoStoreCreatedResponse() {
-    var devices = mock(DeviceService.class);
-    var controller =
-        new DeviceController(devices, mock(DeviceTelemetry.class), mock(DevicePlayback.class));
-    var admin = new CurrentUser(UUID.randomUUID(), "admin@example.test", "Admin", Role.ADMIN);
     UUID deviceId = UUID.randomUUID();
     when(devices.issueApiToken(admin, deviceId)).thenReturn("test-device-token");
 
@@ -33,5 +49,48 @@ class DeviceControllerTest {
         .isEqualTo(new DeviceApiTokenResponse(deviceId, "test-device-token"));
     assertThat(response.getBody().toString()).doesNotContain("test-device-token");
     verify(devices).issueApiToken(admin, deviceId);
+  }
+
+  @ParameterizedTest
+  @EnumSource(MqttProvisioningStatus.class)
+  void includesTheMqttProvisioningStatusInAdminReadResponses(MqttProvisioningStatus status) {
+    Device device = deviceWithProvisioningStatus(status);
+    when(devices.list(eq(admin), eq(null), any())).thenReturn(new PageImpl<>(List.of(device)));
+    when(devices.get(admin, device.id())).thenReturn(device);
+
+    var list = json.valueToTree(controller.list(admin, null, 0, 20));
+    var detail = json.valueToTree(controller.get(admin, device.id()));
+
+    assertThat(list.path("items").path(0).path("mqttProvisioningStatus").asString())
+        .isEqualTo(status.name());
+    assertThat(detail.path("mqttProvisioningStatus").asString()).isEqualTo(status.name());
+  }
+
+  @Test
+  void omitsTheMqttProvisioningStatusInUserReadResponses() {
+    Device device = deviceWithProvisioningStatus(MqttProvisioningStatus.FAILED);
+    when(devices.list(eq(user), eq(null), any())).thenReturn(new PageImpl<>(List.of(device)));
+    when(devices.get(user, device.id())).thenReturn(device);
+
+    var list = json.valueToTree(controller.list(user, null, 0, 20));
+    var detail = json.valueToTree(controller.get(user, device.id()));
+
+    assertThat(list.path("items").path(0).has("mqttProvisioningStatus")).isFalse();
+    assertThat(detail.has("mqttProvisioningStatus")).isFalse();
+  }
+
+  private Device deviceWithProvisioningStatus(MqttProvisioningStatus status) {
+    Instant createdAt = Instant.parse("2026-12-15T00:00:00Z");
+    return new Device(
+        UUID.randomUUID(),
+        "screen-01",
+        "Lobby screen",
+        user.id(),
+        Device.ApprovalStatus.APPROVED,
+        new MqttProvisioning(
+            status, status == MqttProvisioningStatus.PROVISIONED ? createdAt : null),
+        null,
+        null,
+        createdAt);
   }
 }

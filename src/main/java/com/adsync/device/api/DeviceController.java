@@ -6,7 +6,10 @@ import com.adsync.device.application.DeviceTelemetry;
 import com.adsync.device.domain.Device;
 import com.adsync.device.domain.Device.Command;
 import com.adsync.device.domain.Device.CommandStatus;
+import com.adsync.device.domain.Device.MqttProvisioningStatus;
 import com.adsync.identity.application.CurrentUser;
+import com.adsync.identity.domain.UserAccount.Role;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -87,7 +90,9 @@ class DeviceController {
     var query = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
     var results = devices.list(user, approvalStatus, query);
     Instant now = Instant.now();
-    return DevicePage.from(results.map(device -> deviceResponse(device, now)));
+    boolean includeMqttProvisioning = user.role() == Role.ADMIN;
+    return DevicePage.from(
+        results.map(device -> deviceResponse(device, now, includeMqttProvisioning)));
   }
 
   @GetMapping("/available")
@@ -104,7 +109,7 @@ class DeviceController {
 
   @GetMapping("/{deviceId}")
   DeviceResponse get(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID deviceId) {
-    return deviceResponse(devices.get(user, deviceId), Instant.now());
+    return deviceResponse(devices.get(user, deviceId), Instant.now(), user.role() == Role.ADMIN);
   }
 
   @PostMapping("/{deviceId}/commands")
@@ -132,6 +137,11 @@ class DeviceController {
   }
 
   private DeviceResponse deviceResponse(Device device, Instant now) {
+    return deviceResponse(device, now, false);
+  }
+
+  private DeviceResponse deviceResponse(
+      Device device, Instant now, boolean includeMqttProvisioning) {
     return new DeviceResponse(
         device.id(),
         device.code(),
@@ -141,7 +151,8 @@ class DeviceController {
         telemetry.status(device, now),
         device.lastSeenAt(),
         device.softwareVersion(),
-        device.createdAt());
+        device.createdAt(),
+        includeMqttProvisioning ? device.mqttProvisioning().status() : null);
   }
 
   record AddCatalogDevice(
@@ -174,7 +185,8 @@ class DeviceController {
       Device.Status status,
       Instant lastSeenAt,
       String softwareVersion,
-      Instant createdAt) {}
+      Instant createdAt,
+      @JsonInclude(JsonInclude.Include.NON_NULL) MqttProvisioningStatus mqttProvisioningStatus) {}
 
   record AvailableDeviceResponse(UUID deviceId, String deviceCode, String name) {}
 
