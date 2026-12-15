@@ -4,6 +4,7 @@ import com.adsync.content.application.MediaAssets;
 import com.adsync.content.domain.MediaAsset;
 import com.adsync.content.domain.MediaAsset.Status;
 import com.adsync.content.domain.MediaFormat.Type;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
@@ -30,6 +31,11 @@ class MediaAssetPersistence implements MediaAssets {
   @Override
   public Optional<MediaAsset> findById(UUID id) {
     return repository.findById(id).map(MediaAssetEntity::toDomain);
+  }
+
+  @Override
+  public List<MediaAsset> findAllById(List<UUID> ids) {
+    return repository.findAllById(ids).stream().map(MediaAssetEntity::toDomain).toList();
   }
 
   @Override

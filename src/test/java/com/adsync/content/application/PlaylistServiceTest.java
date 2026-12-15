@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.adsync.common.error.AppException;
@@ -18,6 +19,7 @@ import com.adsync.content.domain.MediaFormat.Type;
 import com.adsync.content.domain.Playlist;
 import com.adsync.content.domain.Playlist.Detail;
 import com.adsync.content.domain.Playlist.Item;
+import com.adsync.content.domain.Playlist.PlaybackItem;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -56,6 +58,54 @@ class PlaylistServiceTest {
         .isInstanceOfSatisfying(
             AppException.class,
             error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.PLAYLIST_NOT_FOUND));
+  }
+
+  @Test
+  void loadsPlaybackItemsInPlaylistOrderWithDuplicatesAndStoredDurations() {
+    UUID videoId = UUID.randomUUID();
+    var video = new Item(UUID.randomUUID(), videoId, "clip.mp4", Type.VIDEO, 2, CREATED_AT);
+    givenPlaybackItems(first, video, third);
+    when(mediaAssets.findAllById(List.of(mediaId, videoId)))
+        .thenReturn(
+            List.of(
+                media(videoId, "clip.mp4", MediaFormat.MP4, Status.READY, 30),
+                media(Status.READY)));
+
+    assertThat(service.getReadyItems(playlist.id()))
+        .containsExactly(
+            new PlaybackItem(first, null),
+            new PlaybackItem(video, 30),
+            new PlaybackItem(third, null));
+  }
+
+  @Test
+  void returnsAnEmptyListForAnEmptyPlaylistWithoutLoadingMedia() {
+    givenPlaybackItems();
+
+    assertThat(service.getReadyItems(playlist.id())).isEmpty();
+    verifyNoInteractions(mediaAssets);
+  }
+
+  @Test
+  void rejectsPlaybackItemsWhenPlaylistContainsNonReadyMedia() {
+    givenPlaybackItems(first);
+    when(mediaAssets.findAllById(List.of(mediaId))).thenReturn(List.of(media(Status.PROCESSING)));
+
+    assertThatThrownBy(() -> service.getReadyItems(playlist.id()))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.MEDIA_NOT_READY));
+  }
+
+  @Test
+  void rejectsPlaybackItemsWhenMediaIsMissing() {
+    givenPlaybackItems(first);
+    when(mediaAssets.findAllById(List.of(mediaId))).thenReturn(List.of());
+
+    assertThatThrownBy(() -> service.getReadyItems(playlist.id()))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.MEDIA_NOT_FOUND));
   }
 
   @Test
@@ -168,6 +218,11 @@ class PlaylistServiceTest {
     return detail;
   }
 
+  private void givenPlaybackItems(Item... items) {
+    when(playlists.findDetail(playlist.id()))
+        .thenReturn(Optional.of(new Detail(playlist, List.of(items))));
+  }
+
   private Detail savedDetail() {
     var saved = ArgumentCaptor.forClass(Detail.class);
     verify(playlists).updateItems(saved.capture());
@@ -186,16 +241,21 @@ class PlaylistServiceTest {
   }
 
   private MediaAsset media(Status status) {
+    return media(mediaId, "banner.png", MediaFormat.PNG, status, null);
+  }
+
+  private MediaAsset media(
+      UUID id, String name, MediaFormat format, Status status, Integer durationSeconds) {
     return new MediaAsset(
-        mediaId,
-        "banner.png",
-        MediaFormat.PNG,
+        id,
+        name,
+        format,
         1024,
         "a".repeat(64),
-        "originals/banner.png",
+        "originals/" + name,
         null,
         status,
-        new Metadata(null, 640, 360),
+        new Metadata(durationSeconds, 640, 360),
         creator,
         CREATED_AT,
         CREATED_AT);

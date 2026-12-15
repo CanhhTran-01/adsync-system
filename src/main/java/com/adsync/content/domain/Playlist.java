@@ -25,6 +25,8 @@ public record Playlist(
     }
   }
 
+  public record PlaybackItem(Item item, Integer durationSeconds) {}
+
   public record Detail(Playlist playlist, List<Item> items) {
     public Detail {
       items = List.copyOf(items);

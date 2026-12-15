@@ -2,10 +2,12 @@ package com.adsync.content.application;
 
 import com.adsync.common.error.AppException;
 import com.adsync.common.error.ErrorCode;
+import com.adsync.content.domain.MediaAsset;
 import com.adsync.content.domain.MediaAsset.Status;
 import com.adsync.content.domain.Playlist;
 import com.adsync.content.domain.Playlist.Detail;
 import com.adsync.content.domain.Playlist.Item;
+import com.adsync.content.domain.Playlist.PlaybackItem;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -50,6 +52,31 @@ public class PlaylistService {
         .orElseThrow(() -> new AppException(ErrorCode.PLAYLIST_NOT_FOUND));
   }
 
+  public List<PlaybackItem> getReadyItems(UUID id) {
+    List<Item> items = get(id).items();
+    if (items.isEmpty()) {
+      return List.of();
+    }
+
+    List<UUID> mediaIds = items.stream().map(Item::mediaId).distinct().toList();
+    var assetsById =
+        mediaAssets.findAllById(mediaIds).stream()
+            .collect(Collectors.toMap(MediaAsset::id, Function.identity()));
+
+    // Đọc media theo lô nhưng giữ thứ tự playlist và từng lần lặp của cùng một media.
+    return items.stream()
+        .map(
+            item -> {
+              MediaAsset asset = assetsById.get(item.mediaId());
+              if (asset == null) {
+                throw new AppException(ErrorCode.MEDIA_NOT_FOUND);
+              }
+              requireReady(asset);
+              return new PlaybackItem(item, asset.metadata().durationSeconds());
+            })
+        .toList();
+  }
+
   @Transactional
   public Item append(UUID id, UUID mediaId) {
     Detail detail = requireForUpdate(id);
@@ -57,9 +84,7 @@ public class PlaylistService {
         mediaAssets
             .findById(mediaId)
             .orElseThrow(() -> new AppException(ErrorCode.MEDIA_NOT_FOUND));
-    if (media.processingStatus() != Status.READY) {
-      throw new AppException(ErrorCode.MEDIA_NOT_READY);
-    }
+    requireReady(media);
 
     Instant now = Instant.now();
     var item = Item.fromMedia(UUID.randomUUID(), media, detail.items().size() + 1, now);
@@ -100,6 +125,12 @@ public class PlaylistService {
     return playlists
         .findDetailForUpdate(id)
         .orElseThrow(() -> new AppException(ErrorCode.PLAYLIST_NOT_FOUND));
+  }
+
+  private static void requireReady(MediaAsset asset) {
+    if (asset.processingStatus() != Status.READY) {
+      throw new AppException(ErrorCode.MEDIA_NOT_READY);
+    }
   }
 
   private Detail saveOrder(Detail detail, List<Item> orderedItems) {
