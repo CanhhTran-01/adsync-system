@@ -1,7 +1,6 @@
 package com.adsync.device.infrastructure;
 
 import com.adsync.device.domain.Device;
-import com.adsync.device.domain.Device.ApprovalStatus;
 import com.adsync.device.domain.Device.MqttProvisioning;
 import com.adsync.device.domain.Device.MqttProvisioningStatus;
 import jakarta.persistence.Column;
@@ -28,10 +27,6 @@ class DeviceEntity {
   private UUID operatorUserId;
 
   @Enumerated(EnumType.STRING)
-  @Column(name = "approval_status", nullable = false, length = 16)
-  private ApprovalStatus approvalStatus;
-
-  @Enumerated(EnumType.STRING)
   @Column(name = "mqtt_provisioning_status", nullable = false, length = 16)
   private MqttProvisioningStatus mqttProvisioningStatus;
 
@@ -48,7 +43,6 @@ class DeviceEntity {
         code,
         name,
         operatorUserId,
-        approvalStatus,
         new MqttProvisioning(mqttProvisioningStatus, mqttProvisionedAt),
         lastSeenAt,
         softwareVersion,

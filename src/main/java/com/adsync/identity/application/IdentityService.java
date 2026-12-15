@@ -6,6 +6,7 @@ import com.adsync.identity.application.AccountUserDetailsService.AccountPrincipa
 import com.adsync.identity.domain.UserAccount;
 import com.adsync.identity.domain.UserAccounts;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.AccountStatusException;
@@ -43,5 +44,12 @@ public class IdentityService {
         .filter(UserAccount::enabled)
         .map(CurrentUser::from)
         .orElseThrow(() -> new BadCredentialsException("Account is missing or disabled"));
+  }
+
+  public Optional<UUID> findActiveUserIdByEmail(String email) {
+    return users
+        .findByEmail(UserAccount.normalizeEmail(email))
+        .filter(account -> account.enabled() && account.role() == UserAccount.Role.USER)
+        .map(UserAccount::id);
   }
 }

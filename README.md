@@ -117,24 +117,26 @@ Use `PATCH /api/v1/campaigns/{campaignId}` to edit a draft. Send only the fields
 
 Use `DELETE /api/v1/campaigns/{campaignId}` as the owner to remove a draft and its target links. The endpoint returns `204 No Content` on success. Its playlist and devices remain available.
 
-As the campaign owner, call `PUT /api/v1/campaigns/{campaignId}/devices` with `{"deviceIds":["<device-id>"]}` to replace the target set. Choose devices with approved registrations assigned to your account. Use `{"deviceIds":[]}` to clear the set. The response includes the campaign ID and saved device IDs.
+As the campaign owner, call `PUT /api/v1/campaigns/{campaignId}/devices` with `{"deviceIds":["<device-id>"]}` to replace the target set. Choose devices assigned to your account. Use `{"deviceIds":[]}` to clear the set. The response includes the campaign ID and saved device IDs.
 
-## Register a device and send a playback command
+## Assign a device and send a playback command
 
-An `ADMIN` provisions `USER` accounts. A `USER` can submit a device registration and track its approval status. The assigned `USER` can issue `PLAY` for approved devices. The administrator can inspect any device and its command results.
+An `ADMIN` provisions `USER` accounts and assigns devices by email. A `USER` can see their assigned devices and send `PLAY` when a device is online. The administrator can inspect any device and its command results.
 
-As `ADMIN`, add a device to the catalog with `POST /api/v1/devices/catalog` and `{"deviceCode":"screen-01","name":"Lobby screen"}`. A `USER` can browse the catalog with `GET /api/v1/devices/available?page=0&size=20`. The response contains the IDs, codes, and names of available devices.
+As `ADMIN`, add a device to the catalog with `POST /api/v1/devices/catalog` and `{"deviceCode":"screen-01","name":"Lobby screen"}`.
 
-1. As `ADMIN`, call `POST /api/v1/users` with `email`, `displayName` and `password` to provision a `USER`. Sign in with that account to get its operator token. If a `USER` account already exists, use its ID.
-2. As `USER`, select a catalog device and call `POST /api/v1/devices/register` with `{"deviceId":"<device-id>"}`. The response shows the device reserved for your account with `approvalStatus: PENDING`. As `ADMIN`, list pending requests with `GET /api/v1/devices?approvalStatus=PENDING`, then call `POST /api/v1/devices/approve` to approve requests or `POST /api/v1/devices/reject` to reject them. Both accept `{"deviceIds":["<device-id>"]}` with one or more IDs and return the reviewed devices.
+1. As `ADMIN`, call `POST /api/v1/users` with `email`, `displayName` and `password` to provision a `USER`, or use an existing active `USER` account.
+2. As `ADMIN`, call `PUT /api/v1/devices/{deviceId}/assignment` with `{"email":"user@example.com"}`. The first assignment queues MQTT provisioning. The same user can sign in and see the device in `GET /api/v1/devices?page=0&size=20`. An assignment to another user returns `409 DEVICE_ALREADY_ASSIGNED`.
 3. Enable the automatic provisioning worker and the Dynamic Security broker as described below. As `ADMIN`, call `POST /api/v1/devices/{deviceId}/api-token` and save the device token returned on issuance.
 4. On the device, call `GET /api/v1/device/mqtt-config` with `Authorization: Bearer <device-token>`. If AdSync returns `409`, wait and try again. Once provisioning succeeds, the response supplies `deviceId`, `username`, and `password` for the device's MQTT connection.
-5. Connect the device using MQTT 3.1.1 and its MQTT account. Subscribe with QoS 1 to `adsync/devices/{deviceId}/commands`. Publish a non-retained heartbeat every 10–15 seconds to `adsync/devices/{deviceId}/heartbeat`, for example `{"deviceId":"<device-id>","sentAt":"<current UTC ISO-8601 time>","softwareVersion":"1.0"}`. The backend records heartbeats for `APPROVED` devices and reports `ONLINE` for 45 seconds after the last accepted heartbeat. Use `GET /api/v1/devices/{deviceId}` to inspect status.
+5. Connect the device using MQTT 3.1.1 and its MQTT account. Subscribe with QoS 1 to `adsync/devices/{deviceId}/commands`. Publish a non-retained heartbeat every 10–15 seconds to `adsync/devices/{deviceId}/heartbeat`, for example `{"deviceId":"<device-id>","sentAt":"<current UTC ISO-8601 time>","softwareVersion":"1.0"}`. The backend reports `ONLINE` for 45 seconds after the last accepted heartbeat. Use `GET /api/v1/devices/{deviceId}` to inspect status.
 6. As the assigned `USER`, send `{"type":"PLAY","mediaId":"<ready-media-id>"}` to `POST /api/v1/devices/{deviceId}/commands`. Poll the URL in the `202 Accepted` response's `Location` header to inspect command status.
 
 The device receives `commandId`, `deviceId`, `issuedAt`, `expiresAt` and a `payload` with `mediaId`, `downloadUrl`, `checksumSha256` and `mediaType`. Download over HTTP, verify SHA-256 before playback, respect `expiresAt`, and deduplicate by `commandId`. A retry has the same `commandId` and a fresh download URL. Send a non-retained application ACK with `commandId`, `deviceId` and `status` to `adsync/devices/{deviceId}/acknowledgements` at QoS 1. Use `SUCCEEDED` when the player has started playback or `FAILED` when playback could not start. When receiving a duplicate, resubmit the previous result. The backend reports `ACKNOWLEDGED` on `SUCCEEDED`. It sends at most three times and closes unconfirmed commands after the retry window or expiry.
 
 `PLAY` supports ready media, including short MP4 videos. The device player supplies codec support. The backend supplies the original uploaded file through a temporary URL.
+
+On upgrade, Flyway preserves devices that were assigned and approved, along with their MQTT configuration and device tokens. Catalog devices with a pending or rejected request become unassigned and can be assigned by an administrator.
 
 ## Run Mosquitto with Dynamic Security for development
 
@@ -146,7 +148,7 @@ docker compose -f compose.yaml -f compose.mqtt-dynamic.yaml up -d --wait mosquit
 
 On first startup, the broker initializes `adsync-backend` for command and telemetry topics and `adsync-provisioner` for the Dynamic Security control API. The override publishes MQTT and WebSocket ports on loopback and persists the broker accounts in `mosquitto-dynamic-data`.
 
-To provision MQTT accounts automatically after registration approval, set `ADSYNC_MQTT_PROVISIONING_ENABLED=true` and configure `ADSYNC_MQTT_CREDENTIAL_KEY` with 32 random bytes encoded as Base64. Keep the same key across backend restarts. After restarting Spring Boot, the worker processes up to 10 due devices per batch and waits five seconds between batches. Each device receives its own broker account with permissions on its own heartbeat, acknowledgement and command topics.
+To provision MQTT accounts automatically after assignment, set `ADSYNC_MQTT_PROVISIONING_ENABLED=true` and configure `ADSYNC_MQTT_CREDENTIAL_KEY` with 32 random bytes encoded as Base64. Keep the same key across backend restarts. After restarting Spring Boot, the worker processes up to 10 due devices per batch and waits five seconds between batches. Each device receives its own broker account with permissions on its own heartbeat, acknowledgement and command topics.
 
 ## Run the browser Simulator
 
@@ -166,7 +168,7 @@ Open the URL printed by Vite, typically `http://localhost:5173`. During developm
 
 With the backend running, sign in through the web app using the configured admin account. The media library supports filename search, type and status filters, pagination, and metadata details. Administrators can upload from **Tải tệp lên**. Use **Tài khoản** to see the current profile or sign out. The remember option keeps the session when reloading the current tab. Signing out clears the saved session in that tab.
 
-Open **Thiết bị** to manage the device workflow. Administrators add catalog devices, issue device tokens, and approve or reject selected requests. Users submit requests from **Thiết bị còn trống** and monitor progress in **Thiết bị của tôi**. On an online approved device, choose **Phát**, select a ready image or video, and wait for the device acknowledgement.
+Open **Thiết bị** to manage the device workflow. Administrators use **Thêm thiết bị**, **Gán thiết bị** and **Cấp token** in the catalog. Users see the devices assigned to them in **Thiết bị của tôi**. On an online device, choose **Phát**, select a ready image or video, and wait for the device acknowledgement.
 
 Open **Playlist** to browse playlists and see the playback order. Administrators can create playlists, add ready media, and remove items. Reorder by dragging the handle or using the up and down buttons, then select **Lưu thứ tự** to save the new order.
 

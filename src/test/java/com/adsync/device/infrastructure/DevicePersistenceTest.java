@@ -6,7 +6,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.adsync.device.domain.Device;
-import com.adsync.device.domain.Device.ApprovalStatus;
 import com.adsync.device.domain.Device.MqttProvisioning;
 import com.adsync.device.domain.Device.MqttProvisioningStatus;
 import java.time.Instant;
@@ -19,52 +18,35 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 class DevicePersistenceTest {
   @Test
-  void passesDeviceAndOperatorIdsToReservationQuery() {
+  void passesDeviceAndOperatorIdsToAssignmentQuery() {
     var repository = mock(JpaDevices.class);
     var persistence = new DevicePersistence(repository);
     var id = UUID.randomUUID();
     var operatorId = UUID.randomUUID();
     var now = Instant.parse("2026-12-15T01:00:00Z");
-    persistence.reserveAvailable(id, operatorId, now);
+    persistence.assignIfUnassigned(id, operatorId, now);
 
-    verify(repository).reserveAvailable(id, operatorId, now);
+    verify(repository).assignIfUnassigned(id, operatorId, now);
   }
 
   @Test
-  void filtersByApprovalStatusBeforePaging() {
+  void pagesTheFullCatalogForAdministrators() {
     var repository = mock(JpaDevices.class);
     var page = PageRequest.of(1, 20);
-    when(repository.findAllByApprovalStatus(ApprovalStatus.PENDING, page))
-        .thenReturn(Page.empty(page));
+    when(repository.findAll(page)).thenReturn(Page.empty(page));
 
-    assertThat(new DevicePersistence(repository).list(ApprovalStatus.PENDING, page).getPageable())
-        .isEqualTo(page);
+    assertThat(new DevicePersistence(repository).list(page).getPageable()).isEqualTo(page);
   }
 
   @Test
-  void filtersByOperatorAndApprovalStatusBeforePaging() {
+  void filtersByOperatorBeforePaging() {
     var repository = mock(JpaDevices.class);
     var operatorId = UUID.randomUUID();
     var page = PageRequest.of(1, 20);
-    when(repository.findAllByOperatorUserIdAndApprovalStatus(
-            operatorId, ApprovalStatus.PENDING, page))
-        .thenReturn(Page.empty(page));
+    when(repository.findAllByOperatorUserId(operatorId, page)).thenReturn(Page.empty(page));
 
-    assertThat(
-            new DevicePersistence(repository)
-                .listForOperator(operatorId, ApprovalStatus.PENDING, page)
-                .getPageable())
+    assertThat(new DevicePersistence(repository).listForOperator(operatorId, page).getPageable())
         .isEqualTo(page);
-  }
-
-  @Test
-  void availableDevicesAreApprovedAndUnassigned() {
-    var repository = mock(JpaDevices.class);
-    var page = PageRequest.of(0, 20);
-    when(repository.findAllByOperatorUserIdIsNullAndApprovalStatus(ApprovalStatus.APPROVED, page))
-        .thenReturn(Page.empty(page));
-
-    assertThat(new DevicePersistence(repository).listAvailable(page).getPageable()).isEqualTo(page);
   }
 
   @Test

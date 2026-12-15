@@ -8,7 +8,6 @@ public record Device(
     String code,
     String name,
     UUID operatorUserId,
-    ApprovalStatus approvalStatus,
     MqttProvisioning mqttProvisioning,
     Instant lastSeenAt,
     String softwareVersion,
@@ -17,12 +16,6 @@ public record Device(
   public enum Status {
     ONLINE,
     OFFLINE
-  }
-
-  public enum ApprovalStatus {
-    PENDING,
-    APPROVED,
-    REJECTED
   }
 
   public record MqttProvisioning(MqttProvisioningStatus status, Instant provisionedAt) {

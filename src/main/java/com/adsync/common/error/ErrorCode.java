@@ -56,15 +56,13 @@ public enum ErrorCode {
       "DEVICE_API_TOKEN_ALREADY_ISSUED",
       "Device API token has already been issued",
       HttpStatus.CONFLICT),
-  DEVICE_NOT_APPROVED("DEVICE_NOT_APPROVED", "Device is not approved", HttpStatus.CONFLICT),
-  DEVICE_REGISTRATION_NOT_PENDING(
-      "DEVICE_REGISTRATION_NOT_PENDING", "Device registration is not pending", HttpStatus.CONFLICT),
   DEVICE_OFFLINE("DEVICE_OFFLINE", "Device is offline", HttpStatus.CONFLICT),
-  DEVICE_NOT_AVAILABLE(
-      "DEVICE_NOT_AVAILABLE", "Device is not available for registration", HttpStatus.CONFLICT),
+  DEVICE_ALREADY_ASSIGNED(
+      "DEVICE_ALREADY_ASSIGNED", "Device is already assigned to another user", HttpStatus.CONFLICT),
   DEVICE_CODE_EXISTS(
       "DEVICE_CODE_EXISTS", "Device code is already registered", HttpStatus.CONFLICT),
   USER_EMAIL_EXISTS("USER_EMAIL_EXISTS", "Email is already registered", HttpStatus.CONFLICT),
+  USER_NOT_FOUND("USER_NOT_FOUND", "Active user account was not found", HttpStatus.NOT_FOUND),
   DEVICE_COMMAND_NOT_FOUND(
       "DEVICE_COMMAND_NOT_FOUND", "Device command was not found", HttpStatus.NOT_FOUND);
 

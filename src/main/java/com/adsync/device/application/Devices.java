@@ -1,7 +1,6 @@
 package com.adsync.device.application;
 
 import com.adsync.device.domain.Device;
-import com.adsync.device.domain.Device.ApprovalStatus;
 import com.adsync.device.domain.Device.Heartbeat;
 import java.time.Instant;
 import java.util.List;
@@ -17,9 +16,7 @@ public interface Devices {
 
   Optional<UUID> findDeviceIdByApiTokenHash(byte[] tokenHash);
 
-  void reserveAvailable(UUID deviceId, UUID operatorId, Instant now);
-
-  void reviewPending(List<UUID> ids, ApprovalStatus decision, UUID reviewerId, Instant reviewedAt);
+  void assignIfUnassigned(UUID deviceId, UUID operatorId, Instant now);
 
   Optional<Device> find(UUID id);
 
@@ -27,11 +24,9 @@ public interface Devices {
 
   Optional<Device> findForUpdate(UUID id);
 
-  Page<Device> list(ApprovalStatus approvalStatus, Pageable page);
+  Page<Device> list(Pageable page);
 
-  Page<Device> listForOperator(UUID operatorId, ApprovalStatus approvalStatus, Pageable page);
-
-  Page<Device> listAvailable(Pageable page);
+  Page<Device> listForOperator(UUID operatorId, Pageable page);
 
   void recordHeartbeat(Heartbeat heartbeat, Instant receivedAt);
 }

@@ -11,10 +11,10 @@ import com.adsync.identity.application.CurrentUser;
 import com.adsync.identity.domain.UserAccount.Role;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -33,6 +33,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -51,7 +52,7 @@ class DeviceController {
       @AuthenticationPrincipal CurrentUser user, @Valid @RequestBody AddCatalogDevice request) {
     Device device = devices.addCatalogDevice(user, request.deviceCode(), request.name());
     return ResponseEntity.created(URI.create("/api/v1/devices/" + device.id()))
-        .body(deviceResponse(device, Instant.now()));
+        .body(deviceResponse(device, Instant.now(), true));
   }
 
   @PostMapping("/{deviceId}/api-token")
@@ -63,48 +64,25 @@ class DeviceController {
         .body(new DeviceApiTokenResponse(deviceId, token));
   }
 
-  @PostMapping("/register")
-  DeviceResponse register(
-      @AuthenticationPrincipal CurrentUser user, @Valid @RequestBody RegisterDevice request) {
-    return deviceResponse(devices.register(user, request.deviceId()), Instant.now());
-  }
-
-  @PostMapping("/approve")
-  List<DeviceResponse> approve(
-      @AuthenticationPrincipal CurrentUser user, @Valid @RequestBody ReviewRequest request) {
-    return deviceResponses(devices.approve(user, request.deviceIds()));
-  }
-
-  @PostMapping("/reject")
-  List<DeviceResponse> reject(
-      @AuthenticationPrincipal CurrentUser user, @Valid @RequestBody ReviewRequest request) {
-    return deviceResponses(devices.reject(user, request.deviceIds()));
+  @PutMapping("/{deviceId}/assignment")
+  DeviceResponse assign(
+      @AuthenticationPrincipal CurrentUser user,
+      @PathVariable UUID deviceId,
+      @Valid @RequestBody AssignDevice request) {
+    return deviceResponse(devices.assign(user, deviceId, request.email()), Instant.now(), true);
   }
 
   @GetMapping
   DevicePage<DeviceResponse> list(
       @AuthenticationPrincipal CurrentUser user,
-      @RequestParam(required = false) Device.ApprovalStatus approvalStatus,
       @RequestParam(defaultValue = "0") @Min(0) @Max(100_000) int page,
       @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
     var query = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
-    var results = devices.list(user, approvalStatus, query);
+    var results = devices.list(user, query);
     Instant now = Instant.now();
     boolean includeMqttProvisioning = user.role() == Role.ADMIN;
     return DevicePage.from(
         results.map(device -> deviceResponse(device, now, includeMqttProvisioning)));
-  }
-
-  @GetMapping("/available")
-  DevicePage<AvailableDeviceResponse> listAvailable(
-      @AuthenticationPrincipal CurrentUser user,
-      @RequestParam(defaultValue = "0") @Min(0) @Max(100_000) int page,
-      @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-    var query = PageRequest.of(page, size, Sort.by("code"));
-    var results = devices.listAvailable(user, query);
-    return DevicePage.from(
-        results.map(
-            device -> new AvailableDeviceResponse(device.id(), device.code(), device.name())));
   }
 
   @GetMapping("/{deviceId}")
@@ -131,15 +109,6 @@ class DeviceController {
     return CommandResponse.from(playback.get(user, deviceId, commandId));
   }
 
-  private List<DeviceResponse> deviceResponses(List<Device> reviewed) {
-    Instant now = Instant.now();
-    return reviewed.stream().map(device -> deviceResponse(device, now)).toList();
-  }
-
-  private DeviceResponse deviceResponse(Device device, Instant now) {
-    return deviceResponse(device, now, false);
-  }
-
   private DeviceResponse deviceResponse(
       Device device, Instant now, boolean includeMqttProvisioning) {
     return new DeviceResponse(
@@ -147,7 +116,6 @@ class DeviceController {
         device.code(),
         device.name(),
         device.operatorUserId(),
-        device.approvalStatus(),
         telemetry.status(device, now),
         device.lastSeenAt(),
         device.softwareVersion(),
@@ -166,9 +134,7 @@ class DeviceController {
     }
   }
 
-  record RegisterDevice(@NotNull UUID deviceId) {}
-
-  record ReviewRequest(@NotEmpty List<@NotNull UUID> deviceIds) {}
+  record AssignDevice(@NotBlank @Email @Size(max = 254) String email) {}
 
   enum CommandType {
     PLAY
@@ -181,14 +147,11 @@ class DeviceController {
       String deviceCode,
       String name,
       UUID operatorUserId,
-      Device.ApprovalStatus approvalStatus,
       Device.Status status,
       Instant lastSeenAt,
       String softwareVersion,
       Instant createdAt,
       @JsonInclude(JsonInclude.Include.NON_NULL) MqttProvisioningStatus mqttProvisioningStatus) {}
-
-  record AvailableDeviceResponse(UUID deviceId, String deviceCode, String name) {}
 
   record DevicePage<T>(List<T> items, int page, int size, long totalElements, int totalPages) {
     static <T> DevicePage<T> from(Page<T> results) {

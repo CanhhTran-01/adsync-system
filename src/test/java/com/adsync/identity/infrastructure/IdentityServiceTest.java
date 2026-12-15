@@ -104,6 +104,28 @@ class IdentityServiceTest {
         .isInstanceOf(BadCredentialsException.class);
   }
 
+  @Test
+  void findsAnActiveUserForAssignmentByNormalizedEmail() {
+    UserAccount user = account(true);
+    when(users.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+
+    assertThat(identity.findActiveUserIdByEmail("  MEMBER@EXAMPLE.TEST ")).contains(user.id());
+  }
+
+  @Test
+  void excludesMissingDisabledAndAdminAccountsFromDeviceAssignment() {
+    var admin =
+        new UserAccount(UUID.randomUUID(), EMAIL, STORED_PASSWORD_HASH, "Admin", Role.ADMIN, true);
+    when(users.findByEmail(EMAIL))
+        .thenReturn(Optional.empty())
+        .thenReturn(Optional.of(account(false)))
+        .thenReturn(Optional.of(admin));
+
+    assertThat(identity.findActiveUserIdByEmail(EMAIL)).isEmpty();
+    assertThat(identity.findActiveUserIdByEmail(EMAIL)).isEmpty();
+    assertThat(identity.findActiveUserIdByEmail(EMAIL)).isEmpty();
+  }
+
   private UserAccount account(boolean enabled) {
     return new UserAccount(
         UUID.randomUUID(), EMAIL, STORED_PASSWORD_HASH, "Demo member", Role.USER, enabled);

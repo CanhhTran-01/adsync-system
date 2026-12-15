@@ -308,7 +308,7 @@ class CampaignServiceTest {
 
     var calls = inOrder(campaigns, devices);
     calls.verify(campaigns).findOwnedForUpdate(campaignId, user.id());
-    calls.verify(devices).requireApprovedAssignments(user, distinctIds);
+    calls.verify(devices).requireAssignments(user, distinctIds);
     calls.verify(campaigns).replaceDevices(eq(campaignId), eq(distinctIds), any(Instant.class));
   }
 
@@ -339,14 +339,14 @@ class CampaignServiceTest {
     UUID campaignId = UUID.randomUUID();
     var ids = List.of(UUID.randomUUID(), UUID.randomUUID());
     lockedCampaign(campaignId);
-    doThrow(new AppException(ErrorCode.DEVICE_NOT_APPROVED))
+    doThrow(new AppException(ErrorCode.DEVICE_NOT_FOUND))
         .when(devices)
-        .requireApprovedAssignments(user, ids);
+        .requireAssignments(user, ids);
 
     assertThatThrownBy(() -> service.replaceDevices(user, campaignId, ids))
         .isInstanceOfSatisfying(
             AppException.class,
-            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.DEVICE_NOT_APPROVED));
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.DEVICE_NOT_FOUND));
     verify(campaigns, never()).replaceDevices(any(), any(), any());
   }
 

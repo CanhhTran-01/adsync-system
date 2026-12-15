@@ -87,7 +87,7 @@ public class CampaignService {
 
     // Kiểm tra quyền với toàn bộ thiết bị trước khi thay danh sách trong cùng giao dịch.
     List<UUID> distinctIds = deviceIds.stream().distinct().toList();
-    devices.requireApprovedAssignments(user, distinctIds);
+    devices.requireAssignments(user, distinctIds);
     campaigns.replaceDevices(campaignId, distinctIds, Instant.now().truncatedTo(ChronoUnit.MICROS));
     return distinctIds;
   }

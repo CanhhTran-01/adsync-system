@@ -1,7 +1,6 @@
 package com.adsync.device.application;
 
 import com.adsync.device.domain.Device;
-import com.adsync.device.domain.Device.ApprovalStatus;
 import com.adsync.device.domain.Device.Heartbeat;
 import java.time.Duration;
 import java.time.Instant;
@@ -33,9 +32,7 @@ public class DeviceTelemetry {
 
   public Device.Status status(Device device, Instant now) {
     Instant lastSeen = device.lastSeenAt();
-    return device.approvalStatus() == ApprovalStatus.APPROVED
-            && lastSeen != null
-            && lastSeen.plus(heartbeatTimeout).isAfter(now)
+    return lastSeen != null && lastSeen.plus(heartbeatTimeout).isAfter(now)
         ? Device.Status.ONLINE
         : Device.Status.OFFLINE;
   }

@@ -14,9 +14,10 @@ import com.adsync.common.error.AppException;
 import com.adsync.common.error.ErrorCode;
 import com.adsync.device.application.DeviceService.MqttConfiguration;
 import com.adsync.device.domain.Device;
-import com.adsync.device.domain.Device.ApprovalStatus;
 import com.adsync.device.domain.Device.MqttProvisioning;
+import com.adsync.device.domain.Device.MqttProvisioningStatus;
 import com.adsync.identity.application.CurrentUser;
+import com.adsync.identity.application.IdentityService;
 import com.adsync.identity.domain.UserAccount.Role;
 import java.time.Instant;
 import java.util.List;
@@ -25,7 +26,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.NullSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -34,7 +34,9 @@ class DeviceServiceTest {
   private final Devices devices = mock(Devices.class);
   private final DeviceApiTokens apiTokens = new DeviceApiTokens();
   private final ProvisionedMqttPasswords mqttPasswords = mock(ProvisionedMqttPasswords.class);
-  private final DeviceService service = new DeviceService(devices, apiTokens, mqttPasswords);
+  private final IdentityService identity = mock(IdentityService.class);
+  private final DeviceService service =
+      new DeviceService(devices, apiTokens, mqttPasswords, identity);
   private final CurrentUser admin =
       new CurrentUser(UUID.randomUUID(), "admin@example.test", "Admin", Role.ADMIN);
   private final CurrentUser user =
@@ -49,7 +51,6 @@ class DeviceServiceTest {
     assertThat(device.code()).isEqualTo("screen-1");
     assertThat(device.name()).isEqualTo("Lobby screen");
     assertThat(device.operatorUserId()).isNull();
-    assertThat(device.approvalStatus()).isEqualTo(ApprovalStatus.APPROVED);
     assertThat(device.mqttProvisioning()).isEqualTo(MqttProvisioning.notRequested());
     verify(devices).addCatalogDevice(device);
   }
@@ -107,7 +108,7 @@ class DeviceServiceTest {
 
   @Test
   void issuingASecondTokenReturnsConflict() {
-    var device = deviceWithApproval(ApprovalStatus.APPROVED);
+    var device = deviceAssignedTo(user.id(), MqttProvisioningStatus.NOT_REQUESTED);
     when(devices.find(device.id())).thenReturn(Optional.of(device));
 
     assertThatThrownBy(() -> service.issueApiToken(admin, device.id()))
@@ -192,252 +193,155 @@ class DeviceServiceTest {
                     .isEqualTo(ErrorCode.DEVICE_MQTT_CONFIGURATION_NOT_READY));
   }
 
+  @Test
+  void adminAssignsTheDeviceAndReturnsThePendingMqttStatus() {
+    var device = deviceAssignedTo(user.id(), MqttProvisioningStatus.PENDING);
+    when(identity.findActiveUserIdByEmail(user.email())).thenReturn(Optional.of(user.id()));
+    when(devices.find(device.id())).thenReturn(Optional.of(device));
+
+    assertThat(service.assign(admin, device.id(), user.email())).isEqualTo(device);
+    verify(devices).assignIfUnassigned(eq(device.id()), eq(user.id()), any(Instant.class));
+  }
+
   @ParameterizedTest
-  @EnumSource(
-      value = ApprovalStatus.class,
-      names = {"PENDING", "APPROVED"})
-  void returnsTheRegistrationForTheSameUser(ApprovalStatus approvalStatus) {
-    var reserved = deviceWithApproval(approvalStatus);
-    when(devices.find(reserved.id())).thenReturn(Optional.of(reserved));
+  @EnumSource(MqttProvisioningStatus.class)
+  void repeatingAnAssignmentReturnsItsExistingProvisioningState(MqttProvisioningStatus status) {
+    var device = deviceAssignedTo(user.id(), status);
+    when(identity.findActiveUserIdByEmail(user.email())).thenReturn(Optional.of(user.id()));
+    when(devices.find(device.id())).thenReturn(Optional.of(device));
 
-    assertThat(service.register(user, reserved.id())).isEqualTo(reserved);
-    verify(devices).reserveAvailable(eq(reserved.id()), eq(user.id()), any(Instant.class));
+    assertThat(service.assign(admin, device.id(), user.email()).mqttProvisioning())
+        .isEqualTo(device.mqttProvisioning());
   }
 
   @Test
-  void cannotRegisterADeviceReservedByAnotherUser() {
-    var other = new CurrentUser(UUID.randomUUID(), "other@example.test", "Other", Role.USER);
-    var reserved = deviceWithApproval(ApprovalStatus.PENDING);
-    when(devices.find(reserved.id())).thenReturn(Optional.of(reserved));
-
-    assertThatThrownBy(() -> service.register(other, reserved.id()))
+  void userCannotAssignADevice() {
+    assertThatThrownBy(() -> service.assign(user, UUID.randomUUID(), user.email()))
         .isInstanceOfSatisfying(
             AppException.class,
-            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.DEVICE_NOT_AVAILABLE));
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
+    verifyNoInteractions(identity, devices);
   }
 
   @Test
-  void cannotResubmitARejectedRegistration() {
-    var rejected = deviceWithApproval(ApprovalStatus.REJECTED);
-    when(devices.find(rejected.id())).thenReturn(Optional.of(rejected));
+  void missingEligibleAccountPreventsAssignment() {
+    when(identity.findActiveUserIdByEmail(user.email())).thenReturn(Optional.empty());
 
-    assertThatThrownBy(() -> service.register(user, rejected.id()))
+    assertThatThrownBy(() -> service.assign(admin, UUID.randomUUID(), user.email()))
         .isInstanceOfSatisfying(
             AppException.class,
-            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.DEVICE_NOT_AVAILABLE));
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.USER_NOT_FOUND));
+    verifyNoInteractions(devices);
   }
 
   @Test
-  void cannotRegisterAMissingDevice() {
-    assertThatThrownBy(() -> service.register(user, UUID.randomUUID()))
+  void returnsNotFoundIfTheDeviceDoesNotExist() {
+    UUID deviceId = UUID.randomUUID();
+    when(identity.findActiveUserIdByEmail(user.email())).thenReturn(Optional.of(user.id()));
+    when(devices.find(deviceId)).thenReturn(Optional.empty());
+
+    assertThatThrownBy(() -> service.assign(admin, deviceId, user.email()))
         .isInstanceOfSatisfying(
             AppException.class,
             error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.DEVICE_NOT_FOUND));
   }
 
   @Test
-  void adminCannotSubmitRegistration() {
-    assertThatThrownBy(() -> service.register(admin, UUID.randomUUID()))
+  void returnsConflictIfADeviceBelongsToAnotherUser() {
+    var device = deviceAssignedTo(UUID.randomUUID(), MqttProvisioningStatus.PENDING);
+    when(identity.findActiveUserIdByEmail(user.email())).thenReturn(Optional.of(user.id()));
+    when(devices.find(device.id())).thenReturn(Optional.of(device));
+
+    assertThatThrownBy(() -> service.assign(admin, device.id(), user.email()))
         .isInstanceOfSatisfying(
             AppException.class,
-            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
-    verifyNoInteractions(devices);
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.DEVICE_ALREADY_ASSIGNED));
   }
 
   @Test
-  void adminApprovesDeviceUsingOwnAccountAsReviewer() {
-    var approved = deviceWithApproval(ApprovalStatus.APPROVED);
-    var ids = List.of(approved.id());
-    when(devices.findAllById(ids)).thenReturn(List.of(approved));
-
-    assertThat(service.approve(admin, ids)).containsExactly(approved);
-
-    verify(devices)
-        .reviewPending(eq(ids), eq(ApprovalStatus.APPROVED), eq(admin.id()), any(Instant.class));
-  }
-
-  @Test
-  void approvesDistinctDevicesAndReturnsThemInRequestOrder() {
-    var first = deviceWithApproval(ApprovalStatus.APPROVED);
-    var second = deviceWithApproval(ApprovalStatus.APPROVED);
-    var ids = List.of(first.id(), second.id());
-    when(devices.findAllById(ids)).thenReturn(List.of(second, first));
-
-    assertThat(service.approve(admin, List.of(first.id(), second.id(), first.id())))
-        .containsExactly(first, second);
-    verify(devices)
-        .reviewPending(eq(ids), eq(ApprovalStatus.APPROVED), eq(admin.id()), any(Instant.class));
-  }
-
-  @Test
-  void userCannotApproveDevice() {
-    assertThatThrownBy(() -> service.approve(user, List.of(UUID.randomUUID())))
-        .isInstanceOfSatisfying(
-            AppException.class,
-            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
-    verifyNoInteractions(devices);
-  }
-
-  @Test
-  void rejectedDeviceCannotBeApproved() {
-    var approved = deviceWithApproval(ApprovalStatus.APPROVED);
-    var rejected = deviceWithApproval(ApprovalStatus.REJECTED);
-    var ids = List.of(approved.id(), rejected.id());
-    when(devices.findAllById(ids)).thenReturn(List.of(approved, rejected));
-
-    assertThatThrownBy(() -> service.approve(admin, ids))
-        .isInstanceOfSatisfying(
-            AppException.class,
-            error ->
-                assertThat(error.getErrorCode())
-                    .isEqualTo(ErrorCode.DEVICE_REGISTRATION_NOT_PENDING));
-  }
-
-  @Test
-  void failsTheBatchWhenADeviceDoesNotExist() {
-    var approved = deviceWithApproval(ApprovalStatus.APPROVED);
-    var ids = List.of(approved.id(), UUID.randomUUID());
-    when(devices.findAllById(ids)).thenReturn(List.of(approved));
-
-    assertThatThrownBy(() -> service.approve(admin, ids))
-        .isInstanceOfSatisfying(
-            AppException.class,
-            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.DEVICE_NOT_FOUND));
-  }
-
-  @Test
-  void adminRejectsDevicesUsingOwnAccountAsReviewer() {
-    var first = deviceWithApproval(ApprovalStatus.REJECTED);
-    var second = deviceWithApproval(ApprovalStatus.REJECTED);
-    var ids = List.of(first.id(), second.id());
-    when(devices.findAllById(ids)).thenReturn(List.of(second, first));
-
-    assertThat(service.reject(admin, ids)).containsExactly(first, second);
-
-    verify(devices)
-        .reviewPending(eq(ids), eq(ApprovalStatus.REJECTED), eq(admin.id()), any(Instant.class));
-  }
-
-  @Test
-  void userCannotRejectDevice() {
-    assertThatThrownBy(() -> service.reject(user, List.of(UUID.randomUUID())))
-        .isInstanceOfSatisfying(
-            AppException.class,
-            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
-    verifyNoInteractions(devices);
-  }
-
-  @Test
-  void approvedDeviceCannotBeRejected() {
-    var approved = deviceWithApproval(ApprovalStatus.APPROVED);
-    var ids = List.of(approved.id());
-    when(devices.findAllById(ids)).thenReturn(List.of(approved));
-
-    assertThatThrownBy(() -> service.reject(admin, ids))
-        .isInstanceOfSatisfying(
-            AppException.class,
-            error ->
-                assertThat(error.getErrorCode())
-                    .isEqualTo(ErrorCode.DEVICE_REGISTRATION_NOT_PENDING));
-  }
-
-  @Test
-  void adminCanListPendingDevicesAcrossOperators() {
+  void adminCanListTheEntireCatalog() {
     var page = PageRequest.of(0, 20);
     var results = Page.<Device>empty(page);
-    when(devices.list(ApprovalStatus.PENDING, page)).thenReturn(results);
+    when(devices.list(page)).thenReturn(results);
 
-    assertThat(service.list(admin, ApprovalStatus.PENDING, page)).isSameAs(results);
+    assertThat(service.list(admin, page)).isSameAs(results);
   }
 
-  @ParameterizedTest
-  @NullSource
-  @EnumSource(ApprovalStatus.class)
-  void userListsOnlyAssignedDevices(ApprovalStatus approvalStatus) {
+  @Test
+  void userListsOnlyAssignedDevices() {
     var page = PageRequest.of(0, 20);
     var results = Page.<Device>empty(page);
-    when(devices.listForOperator(user.id(), approvalStatus, page)).thenReturn(results);
+    when(devices.listForOperator(user.id(), page)).thenReturn(results);
 
-    assertThat(service.list(user, approvalStatus, page)).isSameAs(results);
-    verify(devices).listForOperator(user.id(), approvalStatus, page);
+    assertThat(service.list(user, page)).isSameAs(results);
+    verify(devices).listForOperator(user.id(), page);
     verifyNoMoreInteractions(devices);
   }
 
   @Test
-  void userCanListAvailableDevices() {
-    var page = PageRequest.of(0, 20);
-    var results = Page.<Device>empty(page);
-    when(devices.listAvailable(page)).thenReturn(results);
+  void userCanReadTheAssignedDevice() {
+    var device = deviceAssignedTo(user.id(), MqttProvisioningStatus.PENDING);
+    when(devices.find(device.id())).thenReturn(Optional.of(device));
 
-    assertThat(service.listAvailable(user, page)).isSameAs(results);
+    assertThat(service.get(user, device.id())).isEqualTo(device);
   }
 
   @Test
-  void adminCannotUseTheAgencyDeviceCatalog() {
-    assertThatThrownBy(() -> service.listAvailable(admin, PageRequest.of(0, 20)))
+  void userCannotReadAnotherUsersDevice() {
+    var device = deviceAssignedTo(UUID.randomUUID(), MqttProvisioningStatus.PENDING);
+    when(devices.find(device.id())).thenReturn(Optional.of(device));
+
+    assertThatThrownBy(() -> service.get(user, device.id()))
         .isInstanceOfSatisfying(
             AppException.class,
-            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
-    verifyNoInteractions(devices);
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.DEVICE_NOT_FOUND));
   }
 
   @Test
-  void acceptsApprovedDevicesAssignedToTheUser() {
-    var first = deviceWithApproval(ApprovalStatus.APPROVED);
-    var second = deviceWithApproval(ApprovalStatus.APPROVED);
+  void acceptsOfflineDevicesAssignedToTheCampaignOwner() {
+    var first = deviceAssignedTo(user.id(), MqttProvisioningStatus.PENDING);
+    var second = deviceAssignedTo(user.id(), MqttProvisioningStatus.NOT_REQUESTED);
     var ids = List.of(first.id(), second.id());
     when(devices.findAllById(ids)).thenReturn(List.of(second, first));
 
-    service.requireApprovedAssignments(user, ids);
+    service.requireAssignments(user, ids);
 
     verify(devices).findAllById(ids);
   }
 
   @Test
   void skipsTheDeviceLookupWhenThereAreNoTargets() {
-    service.requireApprovedAssignments(user, List.of());
+    service.requireAssignments(user, List.of());
 
     verifyNoInteractions(devices);
   }
 
-  @ParameterizedTest
-  @EnumSource(
-      value = ApprovalStatus.class,
-      names = {"PENDING", "REJECTED"})
-  void rejectsAssignmentsThatAreNotApproved(ApprovalStatus approvalStatus) {
-    var device = deviceWithApproval(approvalStatus);
-    var ids = List.of(device.id());
-    when(devices.findAllById(ids)).thenReturn(List.of(device));
-
-    assertThatThrownBy(() -> service.requireApprovedAssignments(user, ids))
-        .isInstanceOfSatisfying(
-            AppException.class,
-            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.DEVICE_NOT_APPROVED));
-  }
-
   @Test
-  void hidesDevicesAssignedToAnotherUser() {
-    var other = new CurrentUser(UUID.randomUUID(), "other@example.test", "Other", Role.USER);
-    var device = deviceWithApproval(ApprovalStatus.APPROVED);
-    var ids = List.of(device.id());
-    when(devices.findAllById(ids)).thenReturn(List.of(device));
+  void rejectsDevicesAssignedToAnotherUserOrUnassigned() {
+    var other = deviceAssignedTo(UUID.randomUUID(), MqttProvisioningStatus.PENDING);
+    var unassigned = deviceAssignedTo(null, MqttProvisioningStatus.NOT_REQUESTED);
 
-    assertThatThrownBy(() -> service.requireApprovedAssignments(other, ids))
-        .isInstanceOfSatisfying(
-            AppException.class,
-            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.DEVICE_NOT_FOUND));
+    for (var device : List.of(other, unassigned)) {
+      var ids = List.of(device.id());
+      when(devices.findAllById(ids)).thenReturn(List.of(device));
+
+      assertThatThrownBy(() -> service.requireAssignments(user, ids))
+          .isInstanceOfSatisfying(
+              AppException.class,
+              error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.DEVICE_NOT_FOUND));
+    }
   }
 
-  private Device deviceWithApproval(ApprovalStatus approvalStatus) {
+  private Device deviceAssignedTo(UUID operatorId, MqttProvisioningStatus status) {
+    Instant now = Instant.now();
     return new Device(
         UUID.randomUUID(),
         "screen-1",
         "Lobby screen",
-        user.id(),
-        approvalStatus,
-        MqttProvisioning.notRequested(),
+        operatorId,
+        new MqttProvisioning(status, status == MqttProvisioningStatus.PROVISIONED ? now : null),
         null,
         null,
-        Instant.now());
+        now);
   }
 }

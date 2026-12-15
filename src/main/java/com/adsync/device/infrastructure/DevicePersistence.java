@@ -2,7 +2,6 @@ package com.adsync.device.infrastructure;
 
 import com.adsync.device.application.Devices;
 import com.adsync.device.domain.Device;
-import com.adsync.device.domain.Device.ApprovalStatus;
 import com.adsync.device.domain.Device.Heartbeat;
 import java.time.Instant;
 import java.util.List;
@@ -37,14 +36,8 @@ class DevicePersistence implements Devices {
   }
 
   @Override
-  public void reserveAvailable(UUID deviceId, UUID operatorId, Instant now) {
-    devices.reserveAvailable(deviceId, operatorId, now);
-  }
-
-  @Override
-  public void reviewPending(
-      List<UUID> ids, ApprovalStatus decision, UUID reviewerId, Instant reviewedAt) {
-    devices.reviewPending(ids, decision.name(), reviewerId, reviewedAt);
+  public void assignIfUnassigned(UUID deviceId, UUID operatorId, Instant now) {
+    devices.assignIfUnassigned(deviceId, operatorId, now);
   }
 
   @Override
@@ -63,29 +56,13 @@ class DevicePersistence implements Devices {
   }
 
   @Override
-  public Page<Device> list(ApprovalStatus approvalStatus, Pageable page) {
-    var results =
-        approvalStatus == null
-            ? devices.findAll(page)
-            : devices.findAllByApprovalStatus(approvalStatus, page);
-    return results.map(DeviceEntity::toDomain);
+  public Page<Device> list(Pageable page) {
+    return devices.findAll(page).map(DeviceEntity::toDomain);
   }
 
   @Override
-  public Page<Device> listForOperator(
-      UUID operatorId, ApprovalStatus approvalStatus, Pageable page) {
-    var results =
-        approvalStatus == null
-            ? devices.findAllByOperatorUserId(operatorId, page)
-            : devices.findAllByOperatorUserIdAndApprovalStatus(operatorId, approvalStatus, page);
-    return results.map(DeviceEntity::toDomain);
-  }
-
-  @Override
-  public Page<Device> listAvailable(Pageable page) {
-    return devices
-        .findAllByOperatorUserIdIsNullAndApprovalStatus(ApprovalStatus.APPROVED, page)
-        .map(DeviceEntity::toDomain);
+  public Page<Device> listForOperator(UUID operatorId, Pageable page) {
+    return devices.findAllByOperatorUserId(operatorId, page).map(DeviceEntity::toDomain);
   }
 
   @Override

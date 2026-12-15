@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.adsync.device.api.DeviceController.AssignDevice;
 import com.adsync.device.api.DeviceController.DeviceApiTokenResponse;
 import com.adsync.device.application.DevicePlayback;
 import com.adsync.device.application.DeviceService;
@@ -55,10 +56,10 @@ class DeviceControllerTest {
   @EnumSource(MqttProvisioningStatus.class)
   void includesTheMqttProvisioningStatusInAdminReadResponses(MqttProvisioningStatus status) {
     Device device = deviceWithProvisioningStatus(status);
-    when(devices.list(eq(admin), eq(null), any())).thenReturn(new PageImpl<>(List.of(device)));
+    when(devices.list(eq(admin), any())).thenReturn(new PageImpl<>(List.of(device)));
     when(devices.get(admin, device.id())).thenReturn(device);
 
-    var list = json.valueToTree(controller.list(admin, null, 0, 20));
+    var list = json.valueToTree(controller.list(admin, 0, 20));
     var detail = json.valueToTree(controller.get(admin, device.id()));
 
     assertThat(list.path("items").path(0).path("mqttProvisioningStatus").asString())
@@ -69,14 +70,27 @@ class DeviceControllerTest {
   @Test
   void omitsTheMqttProvisioningStatusInUserReadResponses() {
     Device device = deviceWithProvisioningStatus(MqttProvisioningStatus.FAILED);
-    when(devices.list(eq(user), eq(null), any())).thenReturn(new PageImpl<>(List.of(device)));
+    when(devices.list(eq(user), any())).thenReturn(new PageImpl<>(List.of(device)));
     when(devices.get(user, device.id())).thenReturn(device);
 
-    var list = json.valueToTree(controller.list(user, null, 0, 20));
+    var list = json.valueToTree(controller.list(user, 0, 20));
     var detail = json.valueToTree(controller.get(user, device.id()));
 
     assertThat(list.path("items").path(0).has("mqttProvisioningStatus")).isFalse();
     assertThat(detail.has("mqttProvisioningStatus")).isFalse();
+  }
+
+  @Test
+  void returnsTheAssignedOperatorAndMqttStatus() {
+    Device device = deviceWithProvisioningStatus(MqttProvisioningStatus.PENDING);
+    when(devices.assign(admin, device.id(), user.email())).thenReturn(device);
+
+    var response =
+        json.valueToTree(controller.assign(admin, device.id(), new AssignDevice(user.email())));
+
+    assertThat(response.path("operatorUserId").asString()).isEqualTo(user.id().toString());
+    assertThat(response.path("mqttProvisioningStatus").asString()).isEqualTo("PENDING");
+    assertThat(response.has("approvalStatus")).isFalse();
   }
 
   private Device deviceWithProvisioningStatus(MqttProvisioningStatus status) {
@@ -86,7 +100,6 @@ class DeviceControllerTest {
         "screen-01",
         "Lobby screen",
         user.id(),
-        Device.ApprovalStatus.APPROVED,
         new MqttProvisioning(
             status, status == MqttProvisioningStatus.PROVISIONED ? createdAt : null),
         null,

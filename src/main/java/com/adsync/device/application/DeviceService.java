@@ -3,9 +3,9 @@ package com.adsync.device.application;
 import com.adsync.common.error.AppException;
 import com.adsync.common.error.ErrorCode;
 import com.adsync.device.domain.Device;
-import com.adsync.device.domain.Device.ApprovalStatus;
 import com.adsync.device.domain.Device.MqttProvisioning;
 import com.adsync.identity.application.CurrentUser;
+import com.adsync.identity.application.IdentityService;
 import com.adsync.identity.domain.UserAccount.Role;
 import java.time.Instant;
 import java.util.List;
@@ -25,6 +25,7 @@ public class DeviceService {
   private final Devices devices;
   private final DeviceApiTokens apiTokens;
   private final ProvisionedMqttPasswords mqttPasswords;
+  private final IdentityService identity;
 
   @Transactional
   public Device addCatalogDevice(CurrentUser user, String code, String name) {
@@ -35,7 +36,6 @@ public class DeviceService {
             code.toLowerCase(Locale.ROOT),
             name.strip(),
             null,
-            ApprovalStatus.APPROVED,
             MqttProvisioning.notRequested(),
             null,
             null,
@@ -83,57 +83,27 @@ public class DeviceService {
   }
 
   @Transactional
-  public Device register(CurrentUser user, UUID deviceId) {
-    requireUser(user);
-    devices.reserveAvailable(deviceId, user.id(), Instant.now());
+  public Device assign(CurrentUser admin, UUID deviceId, String email) {
+    requireAdmin(admin);
+    UUID operatorId =
+        identity
+            .findActiveUserIdByEmail(email)
+            .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+    devices.assignIfUnassigned(deviceId, operatorId, Instant.now());
 
-    // Đọc kết quả giữ chỗ để xử lý cả yêu cầu gửi lại và yêu cầu trùng giữa các đại lý.
+    // Đọc kết quả để lượt gửi lại giữ nguyên người được gán và trạng thái cấp MQTT.
     Device device =
         devices.find(deviceId).orElseThrow(() -> new AppException(ErrorCode.DEVICE_NOT_FOUND));
-    if (!user.id().equals(device.operatorUserId())
-        || device.approvalStatus() == ApprovalStatus.REJECTED) {
-      throw new AppException(ErrorCode.DEVICE_NOT_AVAILABLE);
+    if (!operatorId.equals(device.operatorUserId())) {
+      throw new AppException(ErrorCode.DEVICE_ALREADY_ASSIGNED);
     }
     return device;
   }
 
-  @Transactional
-  public List<Device> approve(CurrentUser user, List<UUID> deviceIds) {
-    return review(user, deviceIds, ApprovalStatus.APPROVED);
-  }
-
-  @Transactional
-  public List<Device> reject(CurrentUser user, List<UUID> deviceIds) {
-    return review(user, deviceIds, ApprovalStatus.REJECTED);
-  }
-
-  private List<Device> review(CurrentUser user, List<UUID> deviceIds, ApprovalStatus decision) {
-    requireAdmin(user);
-    List<UUID> ids = deviceIds.stream().distinct().toList();
-    devices.reviewPending(ids, decision, user.id(), Instant.now());
-
-    // Kiểm tra toàn bộ kết quả trong cùng giao dịch để hoàn tác nếu có yêu cầu không hợp lệ.
-    var devicesById =
-        devices.findAllById(ids).stream()
-            .collect(Collectors.toMap(Device::id, Function.identity()));
-    if (devicesById.size() != ids.size()) {
-      throw new AppException(ErrorCode.DEVICE_NOT_FOUND);
-    }
-    if (devicesById.values().stream().anyMatch(device -> device.approvalStatus() != decision)) {
-      throw new AppException(ErrorCode.DEVICE_REGISTRATION_NOT_PENDING);
-    }
-    return ids.stream().map(devicesById::get).toList();
-  }
-
-  public Page<Device> list(CurrentUser user, ApprovalStatus approvalStatus, Pageable page) {
+  public Page<Device> list(CurrentUser user, Pageable page) {
     return user.role() == Role.ADMIN
-        ? devices.list(approvalStatus, page)
-        : devices.listForOperator(user.id(), approvalStatus, page);
-  }
-
-  public Page<Device> listAvailable(CurrentUser user, Pageable page) {
-    requireUser(user);
-    return devices.listAvailable(page);
+        ? devices.list(page)
+        : devices.listForOperator(user.id(), page);
   }
 
   public Device get(CurrentUser user, UUID id) {
@@ -146,7 +116,7 @@ public class DeviceService {
   }
 
   @Transactional(readOnly = true)
-  public void requireApprovedAssignments(CurrentUser user, List<UUID> deviceIds) {
+  public void requireAssignments(CurrentUser user, List<UUID> deviceIds) {
     requireUser(user);
     if (deviceIds.isEmpty()) {
       return;
@@ -159,9 +129,6 @@ public class DeviceService {
       Device device = devicesById.get(id);
       if (device == null || !user.id().equals(device.operatorUserId())) {
         throw new AppException(ErrorCode.DEVICE_NOT_FOUND);
-      }
-      if (device.approvalStatus() != ApprovalStatus.APPROVED) {
-        throw new AppException(ErrorCode.DEVICE_NOT_APPROVED);
       }
     }
   }
