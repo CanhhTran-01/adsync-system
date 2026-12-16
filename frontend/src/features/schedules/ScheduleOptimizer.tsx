@@ -6,29 +6,37 @@ import { useApiQuery } from "../../api/useApiQuery";
 import { Dialog } from "../../components/Dialog";
 import { PanelFeedback, PanelSkeleton } from "../../components/PanelFeedback";
 import { campaignErrorMessage, requestCampaigns } from "../campaigns/api";
+import { localDateTime } from "../campaigns/campaignForm";
 import { PlaylistPager } from "../playlists/PlaylistPager";
+import type { CampaignMatch, SchedulingPreview } from "./aiPreviewApi";
 import { optimizeSchedule, scheduleError } from "./api";
 import type { ScheduleDetail } from "./api";
 import { parseScheduleForm } from "./scheduleForm";
 import type { ScheduleErrors } from "./scheduleForm";
 
-const emptyWindow = { startAt: "", endAt: "" };
 const date = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" });
 
-export function ScheduleOptimizer({ onDismiss, onCreated, ...access }: ActionAccess & {
+export function ScheduleOptimizer({ onDismiss, onCreated, preview, ...access }: ActionAccess & {
   onDismiss: () => void;
   onCreated: (draft: ScheduleDetail) => void;
+  preview?: SchedulingPreview;
 }) {
-  const [page, setPage] = useState(0);
-  const [selected, setSelected] = useState<Map<string, string>>(() => new Map());
-  const [window, setWindow] = useState(emptyWindow);
+  const matches = preview?.campaigns ?? [];
+  const initialWindow = {
+    startAt: preview?.startAt ? localDateTime(preview.startAt) : "",
+    endAt: preview?.endAt ? localDateTime(preview.endAt) : "",
+  };
+  const [selected, setSelected] = useState(() => new Map(matches.flatMap((match) =>
+    match.status === "MATCHED" ? match.candidates.map(({ campaignId, name }) => [campaignId, name] as const) : [])));
+  const [window, setWindow] = useState(initialWindow);
+  const [showCatalog, setShowCatalog] = useState(!preview || !matches.length || matches.some((match) => match.status === "NOT_FOUND"));
   const [errors, setErrors] = useState<ScheduleErrors>({});
   const action = useApiAction(access);
-  const load = useCallback((signal: AbortSignal) => requestCampaigns(access.accessToken, page, signal),
-    [access.accessToken, page]);
-  const { state, previousData, refresh } = useApiQuery(load, access.onSessionExpired);
-  const ready = state.status === "ready" ? state.data : undefined;
-  const pager = ready ?? (state.status === "loading" ? previousData : undefined);
+
+  function clearCampaignError() {
+    setErrors((current) => ({ ...current, campaignIds: undefined }));
+    action.clearError();
+  }
 
   function toggle(id: string, name: string) {
     setSelected((current) => {
@@ -36,13 +44,32 @@ export function ScheduleOptimizer({ onDismiss, onCreated, ...access }: ActionAcc
       if (!next.delete(id)) next.set(id, name);
       return next;
     });
-    setErrors((current) => ({ ...current, campaignIds: undefined }));
-    action.clearError();
+    clearCampaignError();
+  }
+
+  function chooseCandidate(match: CampaignMatch, id: string) {
+    setSelected((current) => {
+      const next = new Map(current);
+      for (const candidate of match.candidates) {
+        next.delete(candidate.campaignId);
+        if (candidate.campaignId === id) next.set(id, candidate.name);
+      }
+      return next;
+    });
+    clearCampaignError();
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const parsed = parseScheduleForm([...selected.keys()], window);
+    if (matches.some((match) => match.status === "AMBIGUOUS"
+      && match.candidates.filter((candidate) => selected.has(candidate.campaignId)).length !== 1)) {
+      setErrors({ campaignIds: "Chọn một chiến dịch cho từng tên bị trùng." });
+      return;
+    }
+    const parsed = parseScheduleForm([...selected.keys()], {
+      startAt: preview?.startAt && window.startAt === initialWindow.startAt ? preview.startAt : window.startAt,
+      endAt: preview?.endAt && window.endAt === initialWindow.endAt ? preview.endAt : window.endAt,
+    });
     if (parsed.errors) {
       setErrors(parsed.errors);
       return;
@@ -52,29 +79,32 @@ export function ScheduleOptimizer({ onDismiss, onCreated, ...access }: ActionAcc
       (error) => scheduleError(error, "Không tạo được lịch. Hãy thử chạy lại Timefold."));
   }
 
-  return <Dialog title="Tạo bản nháp bằng Timefold" busy={action.busy} onDismiss={onDismiss}>
-    <form className="schedule-optimize" noValidate onSubmit={submit}>
+  return <Dialog title={preview ? "Xác nhận lịch bằng AI" : "Tạo bản nháp bằng Timefold"}
+    busy={action.busy} onDismiss={onDismiss}>
+    <form className={`schedule-optimize${preview ? " schedule-optimize--ai" : ""}`} noValidate onSubmit={submit}>
       <fieldset className="schedule-campaigns" disabled={action.busy}
         aria-describedby={errors.campaignIds ? "schedule-campaign-error" : undefined}>
         <legend>Chiến dịch <small role="status">Đã chọn {selected.size}</small></legend>
-        {state.status === "loading" && <PanelSkeleton label="Đang tải chiến dịch" />}
-        {state.status === "error" && <PanelFeedback
-          message={campaignErrorMessage(state.error, "Không tải được danh sách chiến dịch.")} retry={refresh} />}
-        {ready?.items.length === 0 && <PanelFeedback message={page > 0
-          ? "Trang này không còn chiến dịch." : "Hãy tạo chiến dịch và chọn thiết bị trước khi lập lịch."} />}
-        {page > 0 && ready?.items.length === 0 &&
-          <button type="button" className="media-button" onClick={() => setPage(0)}>Về trang đầu</button>}
-        {ready && <div className="schedule-campaign-options">
-          {ready.items.map((campaign) => <label key={campaign.campaignId}>
-            <input type="checkbox" checked={selected.has(campaign.campaignId)}
-              onChange={() => toggle(campaign.campaignId, campaign.name)} />
-            <span><strong>{campaign.name}</strong>
-              <small>{date.format(new Date(campaign.startAt))} – {date.format(new Date(campaign.endAt))}</small></span>
-          </label>)}
+        {preview && <div className="schedule-suggestions">
+          {matches.filter((match) => match.status === "AMBIGUOUS").map((match) =>
+            <label className="identity-field" key={match.requestedName}>
+              <span>Chọn chiến dịch cho {match.requestedName}</span>
+              <select value={match.candidates.find((candidate) => selected.has(candidate.campaignId))?.campaignId ?? ""}
+                aria-invalid={Boolean(errors.campaignIds)} onChange={(event) => chooseCandidate(match, event.currentTarget.value)}>
+                <option value="">Chọn một chiến dịch</option>
+                {match.candidates.map((candidate) => <option key={candidate.campaignId} value={candidate.campaignId}>
+                  {candidate.name} · {date.format(new Date(candidate.startAt))} – {date.format(new Date(candidate.endAt))}
+                </option>)}
+              </select>
+            </label>)}
+          {matches.filter((match) => match.status === "NOT_FOUND").map((match) =>
+            <p key={match.requestedName} className="operations-note">Không tìm thấy «{match.requestedName}». Chọn chiến dịch trong danh sách.</p>)}
+          <button type="button" className="media-button" aria-expanded={showCatalog} onClick={() => setShowCatalog(!showCatalog)}>
+            {showCatalog ? "Ẩn danh sách chiến dịch" : "Chọn chiến dịch khác"}
+          </button>
         </div>}
-        {pager && <PlaylistPager page={pager} label="Phân trang chiến dịch để lập lịch"
-          disabled={!ready} onPage={setPage} />}
-        {selected.size > 0 && <details className="schedule-selected">
+        {showCatalog && <ScheduleCampaignCatalog {...access} selected={selected} onToggle={toggle} />}
+        {selected.size > 0 && <details className="schedule-selected" open={preview ? true : undefined}>
           <summary>Xem chiến dịch đã chọn</summary>
           <ul>
             {Array.from(selected, ([id, name]) => <li key={id}>
@@ -90,7 +120,7 @@ export function ScheduleOptimizer({ onDismiss, onCreated, ...access }: ActionAcc
       <div className="schedule-window">
         {(["startAt", "endAt"] as const).map((field) => <div className="identity-field" key={field}>
           <label htmlFor={`schedule-${field}`}>{field === "startAt" ? "Bắt đầu" : "Kết thúc"}</label>
-          <input type="datetime-local" required id={`schedule-${field}`} value={window[field]}
+          <input type="datetime-local" required step={1} id={`schedule-${field}`} value={window[field]}
             disabled={action.busy} aria-invalid={Boolean(errors[field])}
             aria-describedby={errors[field] ? `schedule-${field}-error` : undefined}
             onChange={(event) => {
@@ -107,9 +137,40 @@ export function ScheduleOptimizer({ onDismiss, onCreated, ...access }: ActionAcc
       <div className="operations-actions">
         <button className="media-button" type="button" disabled={action.busy} onClick={onDismiss}>Hủy</button>
         <button className="media-button media-button--primary" type="submit" disabled={action.busy}>
-          {action.busy ? "Đang chạy Timefold…" : "Chạy Timefold"}
+          {action.busy ? "Đang chạy Timefold…" : preview ? "Xác nhận và tạo bản nháp" : "Chạy Timefold"}
         </button>
       </div>
     </form>
   </Dialog>;
+}
+
+function ScheduleCampaignCatalog({ accessToken, onSessionExpired, selected, onToggle }: ActionAccess & {
+  selected: Map<string, string>;
+  onToggle: (id: string, name: string) => void;
+}) {
+  const [page, setPage] = useState(0);
+  const load = useCallback((signal: AbortSignal) => requestCampaigns(accessToken, page, signal), [accessToken, page]);
+  const { state, previousData, refresh } = useApiQuery(load, onSessionExpired);
+  const ready = state.status === "ready" ? state.data : undefined;
+  const pager = ready ?? (state.status === "loading" ? previousData : undefined);
+
+  return <>
+    {state.status === "loading" && <PanelSkeleton label="Đang tải chiến dịch" />}
+    {state.status === "error" && <PanelFeedback
+      message={campaignErrorMessage(state.error, "Không tải được danh sách chiến dịch.")} retry={refresh} />}
+    {ready?.items.length === 0 && <PanelFeedback message={page > 0
+      ? "Trang này không còn chiến dịch." : "Hãy tạo chiến dịch và chọn thiết bị trước khi lập lịch."} />}
+    {page > 0 && ready?.items.length === 0 &&
+      <button type="button" className="media-button" onClick={() => setPage(0)}>Về trang đầu</button>}
+    {ready && <div className="schedule-campaign-options">
+      {ready.items.map((campaign) => <label key={campaign.campaignId}>
+        <input type="checkbox" checked={selected.has(campaign.campaignId)}
+          onChange={() => onToggle(campaign.campaignId, campaign.name)} />
+        <span><strong>{campaign.name}</strong>
+          <small>{date.format(new Date(campaign.startAt))} – {date.format(new Date(campaign.endAt))}</small></span>
+      </label>)}
+    </div>}
+    {pager && <PlaylistPager page={pager} label="Phân trang chiến dịch để lập lịch"
+      disabled={!ready} onPage={setPage} />}
+  </>;
 }

@@ -5,7 +5,7 @@ export type CampaignForm = Record<CampaignField, string>;
 export type CampaignErrors = Partial<Record<CampaignField, string>>;
 const maxPlayCount = 9_223_372_036_854_775_807n;
 
-function localDateTime(timestamp: string) {
+export function localDateTime(timestamp: string) {
   const date = new Date(timestamp);
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 19);
   return local.endsWith(":00") ? local.slice(0, 16) : local;

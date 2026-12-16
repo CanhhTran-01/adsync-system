@@ -7,13 +7,12 @@ import { requestSchedules, scheduleError } from "./api";
 import type { ScheduleDetail } from "./api";
 import { ScheduleDetailPanel, ScheduleStatus } from "./ScheduleDetailPanel";
 import { ScheduleTime } from "./ScheduleEntries";
-import { ScheduleOptimizer } from "./ScheduleOptimizer";
+import { ScheduleTools } from "./ScheduleTools";
 import "./schedules.css";
 
 export function SchedulesPage(access: ActionAccess) {
   const [page, setPage] = useState(0);
   const [active, setActive] = useState<string>();
-  const [optimizing, setOptimizing] = useState(false);
   const [draft, setDraft] = useState<ScheduleDetail>();
   const load = useCallback((signal: AbortSignal) => requestSchedules(access.accessToken, page, signal),
     [access.accessToken, page]);
@@ -24,7 +23,6 @@ export function SchedulesPage(access: ActionAccess) {
 
   function finishDraft(created: ScheduleDetail) {
     setDraft(created);
-    setOptimizing(false);
     setActive(created.scheduleVersionId);
     setPage(0);
     refresh();
@@ -32,11 +30,7 @@ export function SchedulesPage(access: ActionAccess) {
   }
 
   return <div className="schedules-page">
-    <div className="operations-toolbar">
-      <p className="operations-note">Tạo bản nháp, duyệt lịch và theo dõi xác nhận từ thiết bị.</p>
-      <button className="media-button media-button--primary" type="button" aria-haspopup="dialog"
-        onClick={() => setOptimizing(true)}>Tạo lịch bằng Timefold</button>
-    </div>
+    <ScheduleTools {...access} onCreated={finishDraft} />
     <div className="schedule-layout">
       <section className="operations-panel schedule-history" aria-labelledby="schedule-history-heading">
         <header className="operations-panel-header">
@@ -68,6 +62,5 @@ export function SchedulesPage(access: ActionAccess) {
       {selectedId && <ScheduleDetailPanel key={selectedId} id={selectedId} {...access}
         unassigned={draft?.scheduleVersionId === selectedId ? draft.unassigned : undefined} onUpdated={refresh} />}
     </div>
-    {optimizing && <ScheduleOptimizer {...access} onDismiss={() => setOptimizing(false)} onCreated={finishDraft} />}
   </div>;
 }

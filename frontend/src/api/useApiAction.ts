@@ -35,10 +35,18 @@ export function useApiAction({ onSessionExpired, onToast }: ActionAccess) {
         onToast({ tone: "error", message });
       }
     } finally {
-      request.current = null;
-      if (!controller.signal.aborted) setBusy(false);
+      if (request.current === controller) {
+        request.current = null;
+        if (!controller.signal.aborted) setBusy(false);
+      }
     }
   }
 
-  return { busy, failure, run, clearError: () => setFailure(undefined) };
+  function cancel() {
+    request.current?.abort();
+    request.current = null;
+    setBusy(false);
+  }
+
+  return { busy, failure, run, cancel, clearError: () => setFailure(undefined) };
 }

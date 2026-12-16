@@ -120,6 +120,9 @@ function isPublication(value: unknown): value is SchedulePublication {
 }
 
 const errors: Record<string, string> = {
+  AI_PROVIDER_UNAVAILABLE: "Không kết nối được dịch vụ AI. Hãy thử lại.",
+  AI_INVALID_RESPONSE: "AI chưa đọc được yêu cầu này. Hãy ghi rõ chiến dịch và giờ phát rồi thử lại.",
+  AI_STREAM_INTERRUPTED: "Kết nối xem trước bị gián đoạn. Hãy thử lại nếu bạn chưa nhận được kết quả.",
   NETWORK_ERROR: "Không kết nối được AdSync. Kiểm tra kết nối rồi thử lại.",
   CAMPAIGN_NOT_FOUND: "Có chiến dịch không còn khả dụng. Hãy mở lại danh sách và cập nhật lựa chọn.",
   DEVICE_NOT_FOUND: "Có thiết bị không còn được gán cho bạn. Hãy kiểm tra thiết bị của chiến dịch.",
