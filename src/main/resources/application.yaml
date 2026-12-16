@@ -44,6 +44,7 @@ adsync:
     mqtt:
       broker-url: "tcp://${MQTT_BIND_ADDRESS:127.0.0.1}:${MQTT_PORT:1883}"
       password: "${ADSYNC_MQTT_PASSWORD:}"
+      max-schedule-payload-bytes: ${ADSYNC_MQTT_MAX_SCHEDULE_PAYLOAD_BYTES:8192}
       provisioner-url: "tcp://127.0.0.1:${MQTT_PORT:1883}"
       provisioner-password: "${ADSYNC_MQTT_PROVISIONER_PASSWORD:}"
       credential-key: "${ADSYNC_MQTT_CREDENTIAL_KEY:}"

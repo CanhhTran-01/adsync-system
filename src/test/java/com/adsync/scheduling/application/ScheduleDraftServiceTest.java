@@ -17,7 +17,7 @@ import com.adsync.scheduling.domain.SchedulePlan;
 import com.adsync.scheduling.domain.SchedulePlan.Playback;
 import com.adsync.scheduling.domain.SchedulePlan.Window;
 import com.adsync.scheduling.domain.ScheduleVersion;
-import com.adsync.scheduling.domain.ScheduleVersion.Draft;
+import com.adsync.scheduling.domain.ScheduleVersion.Detail;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -42,8 +42,15 @@ class ScheduleDraftServiceTest {
     var plan = new SchedulePlan("0hard/-1soft", List.of(assigned), List.of(unassigned));
     var version =
         new ScheduleVersion(
-            UUID.randomUUID(), 5, ScheduleVersion.Status.DRAFT, plan.score(), user.id(), START);
-    var saved = new Draft(version, List.of(ScheduleVersion.Entry.planned(assigned)));
+            UUID.randomUUID(),
+            5,
+            ScheduleVersion.Status.DRAFT,
+            plan.score(),
+            user.id(),
+            START,
+            null,
+            null);
+    var saved = new Detail(version, List.of(ScheduleVersion.Entry.planned(assigned)));
     when(optimization.optimize(user, campaignIds, WINDOW)).thenReturn(plan);
     when(drafts.create(eq(user.id()), any(Instant.class), eq(plan.score()), eq(plan.entries())))
         .thenReturn(saved);

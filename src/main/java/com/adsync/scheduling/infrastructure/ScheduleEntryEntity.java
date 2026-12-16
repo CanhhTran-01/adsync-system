@@ -59,4 +59,8 @@ class ScheduleEntryEntity {
     endAt = entry.endAt();
     status = entry.status();
   }
+
+  Entry toDomain() {
+    return new Entry(id, deviceId, campaignId, playlistId, mediaAssetId, startAt, endAt, status);
+  }
 }

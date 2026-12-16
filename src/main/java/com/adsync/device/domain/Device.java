@@ -1,6 +1,8 @@
 package com.adsync.device.domain;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 public record Device(
@@ -36,16 +38,54 @@ public record Device(
   public record Command(
       UUID id,
       UUID deviceId,
-      Play payload,
+      CommandPayload payload,
       CommandStatus status,
       int attemptCount,
       Instant expiresAt,
       Instant sentAt,
       Instant acknowledgedAt,
       Instant createdAt,
-      String lastError) {}
+      String lastError) {
+    public CommandType type() {
+      return switch (payload) {
+        case Play play -> CommandType.PLAY;
+        case PublishSchedule schedule -> CommandType.PUBLISH_SCHEDULE;
+      };
+    }
 
-  public record Play(UUID mediaId) {}
+    public record Reference(UUID deviceId, UUID commandId) {}
+  }
+
+  public enum CommandType {
+    PLAY,
+    PUBLISH_SCHEDULE
+  }
+
+  public sealed interface CommandPayload permits Play, PublishSchedule {}
+
+  public record Play(UUID mediaId) implements CommandPayload {}
+
+  public record PublishSchedule(UUID scheduleVersionId, List<Entry> entries)
+      implements CommandPayload {
+    public PublishSchedule {
+      Objects.requireNonNull(scheduleVersionId);
+      entries = List.copyOf(entries);
+    }
+
+    public record Entry(
+        UUID entryId, UUID mediaId, UUID campaignId, Instant startAt, Instant endAt) {
+      public Entry {
+        Objects.requireNonNull(entryId);
+        Objects.requireNonNull(mediaId);
+        Objects.requireNonNull(campaignId);
+        Objects.requireNonNull(startAt);
+        if (!Objects.requireNonNull(endAt).isAfter(startAt)) {
+          throw new IllegalArgumentException(
+              "Schedule entry end time must be after its start time");
+        }
+      }
+    }
+  }
 
   public enum CommandStatus {
     PENDING,

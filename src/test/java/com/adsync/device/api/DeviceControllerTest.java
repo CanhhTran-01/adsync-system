@@ -13,8 +13,11 @@ import com.adsync.device.application.DevicePlayback;
 import com.adsync.device.application.DeviceService;
 import com.adsync.device.application.DeviceTelemetry;
 import com.adsync.device.domain.Device;
+import com.adsync.device.domain.Device.Command;
+import com.adsync.device.domain.Device.CommandStatus;
 import com.adsync.device.domain.Device.MqttProvisioning;
 import com.adsync.device.domain.Device.MqttProvisioningStatus;
+import com.adsync.device.domain.Device.PublishSchedule;
 import com.adsync.identity.application.CurrentUser;
 import com.adsync.identity.domain.UserAccount.Role;
 import java.time.Instant;
@@ -29,8 +32,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 class DeviceControllerTest {
   private final DeviceService devices = mock(DeviceService.class);
+  private final DevicePlayback playback = mock(DevicePlayback.class);
   private final DeviceController controller =
-      new DeviceController(devices, mock(DeviceTelemetry.class), mock(DevicePlayback.class));
+      new DeviceController(devices, mock(DeviceTelemetry.class), playback);
   private final CurrentUser admin =
       new CurrentUser(UUID.randomUUID(), "admin@example.test", "Admin", Role.ADMIN);
   private final CurrentUser user =
@@ -91,6 +95,34 @@ class DeviceControllerTest {
     assertThat(response.path("operatorUserId").asString()).isEqualTo(user.id().toString());
     assertThat(response.path("mqttProvisioningStatus").asString()).isEqualTo("PENDING");
     assertThat(response.has("approvalStatus")).isFalse();
+  }
+
+  @Test
+  void reportsTheScheduleVersionIdWhenInspectingAScheduleCommand() {
+    UUID deviceId = UUID.randomUUID();
+    UUID commandId = UUID.randomUUID();
+    UUID versionId = UUID.randomUUID();
+    var now = Instant.parse("2026-12-14T04:00:00Z");
+    when(playback.get(user, deviceId, commandId))
+        .thenReturn(
+            new Command(
+                commandId,
+                deviceId,
+                new PublishSchedule(versionId, List.of()),
+                CommandStatus.ACKNOWLEDGED,
+                1,
+                now.plusSeconds(120),
+                now,
+                now.plusSeconds(1),
+                now,
+                null));
+
+    var jsonResponse = json.valueToTree(controller.command(user, deviceId, commandId));
+
+    assertThat(jsonResponse.path("type").asString()).isEqualTo("PUBLISH_SCHEDULE");
+    assertThat(jsonResponse.path("scheduleVersionId").asString()).isEqualTo(versionId.toString());
+    assertThat(jsonResponse.path("status").asString()).isEqualTo("ACKNOWLEDGED");
+    assertThat(jsonResponse.has("mediaId")).isFalse();
   }
 
   private Device deviceWithProvisioningStatus(MqttProvisioningStatus status) {

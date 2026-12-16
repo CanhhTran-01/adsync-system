@@ -45,6 +45,19 @@ public enum ErrorCode {
       HttpStatus.BAD_REQUEST),
   CAMPAIGN_NOT_FOUND("CAMPAIGN_NOT_FOUND", "Campaign was not found", HttpStatus.NOT_FOUND),
   CAMPAIGN_NOT_DRAFT("CAMPAIGN_NOT_DRAFT", "Campaign must be a draft", HttpStatus.CONFLICT),
+  CAMPAIGN_HAS_SCHEDULE_HISTORY(
+      "CAMPAIGN_HAS_SCHEDULE_HISTORY",
+      "Campaign is referenced by an approved, published or superseded schedule",
+      HttpStatus.CONFLICT),
+  SCHEDULE_NOT_FOUND("SCHEDULE_NOT_FOUND", "Schedule version was not found", HttpStatus.NOT_FOUND),
+  SCHEDULE_NOT_DRAFT("SCHEDULE_NOT_DRAFT", "Schedule version must be a draft", HttpStatus.CONFLICT),
+  SCHEDULE_NOT_APPROVED(
+      "SCHEDULE_NOT_APPROVED", "Schedule version must be approved", HttpStatus.CONFLICT),
+  SCHEDULE_EMPTY("SCHEDULE_EMPTY", "Schedule version has no entries", HttpStatus.CONFLICT),
+  SCHEDULE_INPUT_CHANGED(
+      "SCHEDULE_INPUT_CHANGED",
+      "A scheduled entry no longer matches its campaign or playlist",
+      HttpStatus.CONFLICT),
   DEVICE_NOT_FOUND("DEVICE_NOT_FOUND", "Device was not found", HttpStatus.NOT_FOUND),
   INVALID_DEVICE_API_TOKEN(
       "INVALID_DEVICE_API_TOKEN", "A valid device API token is required", HttpStatus.UNAUTHORIZED),
@@ -63,6 +76,10 @@ public enum ErrorCode {
       "DEVICE_CODE_EXISTS", "Device code is already registered", HttpStatus.CONFLICT),
   USER_EMAIL_EXISTS("USER_EMAIL_EXISTS", "Email is already registered", HttpStatus.CONFLICT),
   USER_NOT_FOUND("USER_NOT_FOUND", "Active user account was not found", HttpStatus.NOT_FOUND),
+  COMMAND_PAYLOAD_TOO_LARGE(
+      "COMMAND_PAYLOAD_TOO_LARGE",
+      "Schedule command exceeds the MQTT payload limit",
+      HttpStatus.CONTENT_TOO_LARGE),
   DEVICE_COMMAND_NOT_FOUND(
       "DEVICE_COMMAND_NOT_FOUND", "Device command was not found", HttpStatus.NOT_FOUND);
 

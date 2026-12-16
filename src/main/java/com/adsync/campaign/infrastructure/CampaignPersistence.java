@@ -47,7 +47,7 @@ class CampaignPersistence implements Campaigns {
 
   @Override
   public Optional<Campaign> findOwnedForUpdate(UUID campaignId, UUID ownerUserId) {
-    // Khóa cùng một hàng khi cập nhật, xóa hoặc thay danh sách thiết bị.
+    // Khóa cùng một hàng khi cập nhật hoặc thay danh sách thiết bị.
     var campaign =
         entityManager
             .createQuery(
@@ -58,6 +58,12 @@ class CampaignPersistence implements Campaigns {
             .setLockMode(LockModeType.PESSIMISTIC_WRITE)
             .getSingleResultOrNull();
     return Optional.ofNullable(campaign).map(CampaignEntity::toDomain);
+  }
+
+  @Override
+  public Optional<Campaign> findOwnedForDeletion(UUID campaignId, UUID ownerUserId) {
+    // Khóa FOR UPDATE để chặn lượt phát mới tham chiếu campaign trong lúc dọn lịch.
+    return campaigns.lockOwnedForDeletion(campaignId, ownerUserId).map(CampaignEntity::toDomain);
   }
 
   @Override

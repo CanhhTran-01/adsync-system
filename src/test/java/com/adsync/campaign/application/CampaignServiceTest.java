@@ -43,7 +43,9 @@ class CampaignServiceTest {
   private final PlaylistService playlists = mock(PlaylistService.class);
   private final Campaigns campaigns = mock(Campaigns.class);
   private final DeviceService devices = mock(DeviceService.class);
-  private final CampaignService service = new CampaignService(campaigns, playlists, devices);
+  private final CampaignScheduleCleanup scheduleCleanup = mock(CampaignScheduleCleanup.class);
+  private final CampaignService service =
+      new CampaignService(campaigns, playlists, devices, scheduleCleanup);
 
   @Test
   void createsDraftOwnedByTheSignedInUserWithNormalizedTimes() {
@@ -258,28 +260,43 @@ class CampaignServiceTest {
   }
 
   @Test
-  void deletesAnOwnedDraftAfterLockingIt() {
+  void deletesAnOwnedDraftAfterLockingItAndCleaningUpSchedules() {
     UUID campaignId = UUID.randomUUID();
-    lockedCampaign(campaignId);
+    when(campaigns.findOwnedForDeletion(campaignId, user.id()))
+        .thenReturn(Optional.of(campaign(campaignId)));
 
     service.delete(user, campaignId);
 
-    var calls = inOrder(campaigns);
-    calls.verify(campaigns).findOwnedForUpdate(campaignId, user.id());
+    var calls = inOrder(campaigns, scheduleCleanup);
+    calls.verify(campaigns).findOwnedForDeletion(campaignId, user.id());
+    calls.verify(scheduleCleanup).removeDraftReferences(campaignId);
     calls.verify(campaigns).delete(campaignId);
     verifyNoInteractions(playlists, devices);
   }
 
   @Test
+  void keepsTheCampaignWhenScheduleHistoryPreventsDeletion() {
+    UUID campaignId = UUID.randomUUID();
+    when(campaigns.findOwnedForDeletion(campaignId, user.id()))
+        .thenReturn(Optional.of(campaign(campaignId)));
+    var conflict = new AppException(ErrorCode.CAMPAIGN_HAS_SCHEDULE_HISTORY);
+    doThrow(conflict).when(scheduleCleanup).removeDraftReferences(campaignId);
+
+    assertThatThrownBy(() -> service.delete(user, campaignId)).isSameAs(conflict);
+    verify(campaigns, never()).delete(any());
+  }
+
+  @Test
   void returnsNotFoundForADeleteOutsideTheUsersOwnership() {
     UUID campaignId = UUID.randomUUID();
-    when(campaigns.findOwnedForUpdate(campaignId, user.id())).thenReturn(Optional.empty());
+    when(campaigns.findOwnedForDeletion(campaignId, user.id())).thenReturn(Optional.empty());
 
     assertThatThrownBy(() -> service.delete(user, campaignId))
         .isInstanceOfSatisfying(
             AppException.class,
             error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.CAMPAIGN_NOT_FOUND));
     verify(campaigns, never()).delete(any());
+    verifyNoInteractions(scheduleCleanup);
   }
 
   @Test
@@ -290,7 +307,7 @@ class CampaignServiceTest {
         .isInstanceOfSatisfying(
             AppException.class,
             error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
-    verifyNoInteractions(campaigns);
+    verifyNoInteractions(campaigns, scheduleCleanup);
   }
 
   @Test
@@ -351,10 +368,13 @@ class CampaignServiceTest {
   }
 
   private Campaign lockedCampaign(UUID campaignId) {
-    var details = new Details(playlistId, "Lobby ads", "Demo", START, END, 3, 25L);
-    var campaign =
-        new Campaign(campaignId, user.id(), details, Status.DRAFT, Instant.EPOCH, Instant.EPOCH);
+    var campaign = campaign(campaignId);
     when(campaigns.findOwnedForUpdate(campaignId, user.id())).thenReturn(Optional.of(campaign));
     return campaign;
+  }
+
+  private Campaign campaign(UUID campaignId) {
+    var details = new Details(playlistId, "Lobby ads", "Demo", START, END, 3, 25L);
+    return new Campaign(campaignId, user.id(), details, Status.DRAFT, Instant.EPOCH, Instant.EPOCH);
   }
 }

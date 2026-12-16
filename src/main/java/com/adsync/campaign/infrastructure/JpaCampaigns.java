@@ -1,6 +1,7 @@
 package com.adsync.campaign.infrastructure;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -20,6 +21,18 @@ interface JpaCampaigns extends JpaRepository<CampaignEntity, UUID> {
       order by d.deviceId
       """)
   List<DetailRow> findDetailRows(
+      @Param("campaignId") UUID campaignId, @Param("ownerUserId") UUID ownerUserId);
+
+  @Query(
+      value =
+          """
+          SELECT c.*
+          FROM campaigns c
+          WHERE c.id = :campaignId AND c.owner_user_id = :ownerUserId
+          FOR UPDATE OF c
+          """,
+      nativeQuery = true)
+  Optional<CampaignEntity> lockOwnedForDeletion(
       @Param("campaignId") UUID campaignId, @Param("ownerUserId") UUID ownerUserId);
 
   record DetailRow(CampaignEntity campaign, UUID deviceId) {}

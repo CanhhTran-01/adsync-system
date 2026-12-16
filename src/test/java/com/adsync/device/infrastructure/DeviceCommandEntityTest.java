@@ -5,8 +5,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.adsync.device.domain.Device.AckStatus;
 import com.adsync.device.domain.Device.Command;
 import com.adsync.device.domain.Device.CommandStatus;
+import com.adsync.device.domain.Device.CommandType;
 import com.adsync.device.domain.Device.Play;
+import com.adsync.device.domain.Device.PublishSchedule;
+import com.adsync.device.infrastructure.DeviceCommandEntity.StoredPayload;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.json.JsonMapper;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -60,5 +66,58 @@ class DeviceCommandEntityTest {
     assertThat(entity.toDomain().id()).isEqualTo(queued.id());
     assertThat(entity.toDomain().status()).isEqualTo(CommandStatus.SENT);
     assertThat(entity.toDomain().attemptCount()).isEqualTo(2);
+  }
+
+  @Test
+  void preservesTheExistingPlayPayloadFormat() throws JsonProcessingException {
+    var json = new JsonMapper();
+    var play = (Play) queued.payload();
+    var stored = "{\"mediaId\":\"%s\"}".formatted(play.mediaId());
+
+    assertThat(json.writeValueAsString(StoredPayload.from(play))).isEqualTo(stored);
+    assertThat(json.readValue(stored, StoredPayload.class).toDomain(CommandType.PLAY))
+        .isEqualTo(play);
+    assertThat(entity.toDomain()).isEqualTo(queued);
+  }
+
+  @Test
+  void persistsScheduleMetadataAndUsesTheSameApplicationAcknowledgement()
+      throws JsonProcessingException {
+    var schedule =
+        new PublishSchedule(
+            UUID.randomUUID(),
+            List.of(
+                new PublishSchedule.Entry(
+                    UUID.randomUUID(),
+                    UUID.randomUUID(),
+                    UUID.randomUUID(),
+                    now,
+                    now.plusSeconds(30))));
+    var command =
+        new Command(
+            queued.id(),
+            queued.deviceId(),
+            schedule,
+            CommandStatus.PENDING,
+            0,
+            queued.expiresAt(),
+            null,
+            null,
+            now,
+            null);
+    var scheduled = new DeviceCommandEntity(command);
+    var json = new JsonMapper();
+    var stored = json.writeValueAsString(StoredPayload.from(schedule));
+
+    assertThat(stored).doesNotContain("downloadUrl", "checksumSha256");
+    assertThat(json.readTree(stored).path("entries").get(0).path("startAt").asText())
+        .isEqualTo(now.toString());
+    assertThat(json.readValue(stored, StoredPayload.class).toDomain(CommandType.PUBLISH_SCHEDULE))
+        .isEqualTo(schedule);
+    assertThat(scheduled.toDomain()).isEqualTo(command);
+    scheduled.claim(now);
+    scheduled.acknowledge(AckStatus.SUCCEEDED, now.plusSeconds(1));
+    scheduled.recordFailure(1, "COMMAND_PAYLOAD_TOO_LARGE", now.plusSeconds(2));
+    assertThat(scheduled.toDomain().status()).isEqualTo(CommandStatus.ACKNOWLEDGED);
   }
 }

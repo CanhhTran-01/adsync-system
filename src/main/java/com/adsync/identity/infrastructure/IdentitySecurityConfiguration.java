@@ -78,6 +78,17 @@ class IdentitySecurityConfiguration {
                     .hasRole("USER")
                     .requestMatchers(HttpMethod.PUT, "/api/v1/campaigns/{campaignId}/devices")
                     .hasRole("USER")
+                    .requestMatchers(
+                        HttpMethod.POST,
+                        "/api/v1/schedules/optimize",
+                        "/api/v1/schedules/{scheduleVersionId}/approve",
+                        "/api/v1/schedules/{scheduleVersionId}/publish")
+                    .hasRole("USER")
+                    .requestMatchers(
+                        HttpMethod.GET,
+                        "/api/v1/schedules",
+                        "/api/v1/schedules/{scheduleVersionId}")
+                    .hasRole("USER")
                     .requestMatchers(HttpMethod.PUT, "/api/v1/devices/{deviceId}/assignment")
                     .hasRole("ADMIN")
                     .requestMatchers(

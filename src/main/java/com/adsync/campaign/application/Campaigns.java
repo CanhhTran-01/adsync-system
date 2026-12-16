@@ -18,6 +18,8 @@ public interface Campaigns {
 
   Optional<Campaign> findOwnedForUpdate(UUID campaignId, UUID ownerUserId);
 
+  Optional<Campaign> findOwnedForDeletion(UUID campaignId, UUID ownerUserId);
+
   void update(Campaign campaign);
 
   void delete(UUID campaignId);

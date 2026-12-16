@@ -1,13 +1,21 @@
 package com.adsync.device.infrastructure;
 
 import com.adsync.common.error.AppException;
+import com.adsync.common.error.ErrorCode;
 import com.adsync.content.application.MediaDownloads;
+import com.adsync.content.application.MediaDownloads.Download;
 import com.adsync.device.application.DeviceCommands;
 import com.adsync.device.domain.Device.Command;
-import com.adsync.device.infrastructure.DeviceMqttMessages.PlayMessage;
+import com.adsync.device.domain.Device.Play;
+import com.adsync.device.domain.Device.PublishSchedule;
+import com.adsync.device.infrastructure.DeviceMqttMessages.CommandMessage;
 import com.adsync.device.infrastructure.DeviceMqttMessages.PlayPayload;
+import com.adsync.device.infrastructure.DeviceMqttMessages.SchedulePayload;
+import com.adsync.device.infrastructure.DeviceMqttMessages.ScheduledMedia;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.paho.client.mqttv3.MqttException;
@@ -41,26 +49,62 @@ class DeviceCommandDispatch {
 
   private void publish(Command command) {
     // Tạo URL ngay khi gửi để mỗi lần thử lại có URL còn hạn.
-    var mediaId = command.payload().mediaId();
     try {
-      var download = media.sign(mediaId, Duration.ofMinutes(5));
+      var payload =
+          switch (command.payload()) {
+            case Play play -> playPayload(play);
+            case PublishSchedule schedule -> schedulePayload(schedule);
+          };
       if (!Instant.now().isBefore(command.expiresAt())) {
         return;
       }
       mqtt.publish(
-          new PlayMessage(
+          new CommandMessage(
               command.id(),
               command.deviceId(),
-              "PLAY",
+              command.type(),
               command.createdAt(),
               command.expiresAt(),
-              new PlayPayload(
-                  mediaId, download.url(), download.checksumSha256(), download.mediaType())));
+              payload));
       commands.recordSent(command, Instant.now());
     } catch (AppException error) {
-      log.warn("Không tạo được liên kết tải cho lệnh {}: {}", command.id(), error.getErrorCode());
+      if (error.getErrorCode() == ErrorCode.COMMAND_PAYLOAD_TOO_LARGE) {
+        commands.recordFailure(command, error.getErrorCode().getCode(), Instant.now());
+      }
+      log.warn("Không chuẩn bị được lệnh MQTT {}, mã lỗi {}", command.id(), error.getErrorCode());
     } catch (MqttException error) {
       log.warn("Không gửi được lệnh {} qua MQTT, mã lỗi {}", command.id(), error.getReasonCode());
     }
+  }
+
+  private PlayPayload playPayload(Play play) {
+    var download = sign(play.mediaId());
+    return new PlayPayload(
+        play.mediaId(), download.url(), download.checksumSha256(), download.mediaType());
+  }
+
+  private SchedulePayload schedulePayload(PublishSchedule schedule) {
+    var downloads = new HashMap<UUID, Download>();
+    var entries =
+        schedule.entries().stream()
+            .map(
+                entry -> {
+                  var download = downloads.computeIfAbsent(entry.mediaId(), this::sign);
+                  return new ScheduledMedia(
+                      entry.entryId(),
+                      entry.mediaId(),
+                      entry.campaignId(),
+                      entry.startAt(),
+                      entry.endAt(),
+                      download.url(),
+                      download.checksumSha256(),
+                      download.mediaType());
+                })
+            .toList();
+    return new SchedulePayload(schedule.scheduleVersionId(), entries);
+  }
+
+  private Download sign(UUID mediaId) {
+    return media.sign(mediaId, Duration.ofMinutes(5));
   }
 }

@@ -27,6 +27,7 @@ public class CampaignService {
   private final Campaigns campaigns;
   private final PlaylistService playlists;
   private final DeviceService devices;
+  private final CampaignScheduleCleanup scheduleCleanup;
 
   @Transactional
   public Campaign create(CurrentUser user, Details details) {
@@ -77,7 +78,14 @@ public class CampaignService {
 
   @Transactional
   public void delete(CurrentUser user, UUID campaignId) {
-    requireOwnedDraftForUpdate(user, campaignId);
+    requireUser(user);
+    Campaign campaign =
+        campaigns
+            .findOwnedForDeletion(campaignId, user.id())
+            .orElseThrow(() -> new AppException(ErrorCode.CAMPAIGN_NOT_FOUND));
+    requireDraft(campaign);
+
+    scheduleCleanup.removeDraftReferences(campaignId);
     campaigns.delete(campaignId);
   }
 
@@ -94,10 +102,14 @@ public class CampaignService {
 
   private Campaign requireOwnedDraftForUpdate(CurrentUser user, UUID campaignId) {
     Campaign campaign = requireOwnedForUpdate(user, campaignId);
+    requireDraft(campaign);
+    return campaign;
+  }
+
+  private static void requireDraft(Campaign campaign) {
     if (campaign.status() != Status.DRAFT) {
       throw new AppException(ErrorCode.CAMPAIGN_NOT_DRAFT);
     }
-    return campaign;
   }
 
   private Campaign requireOwnedForUpdate(CurrentUser user, UUID campaignId) {

@@ -1,5 +1,8 @@
 package com.adsync.device.infrastructure;
 
+import com.adsync.common.error.AppException;
+import com.adsync.common.error.ErrorCode;
+import com.adsync.device.domain.Device.CommandType;
 import jakarta.annotation.PreDestroy;
 import java.time.Instant;
 import java.util.Arrays;
@@ -20,6 +23,7 @@ class DeviceMqttTransport implements MqttCallback {
   private final DeviceMqttMessages messages;
   private final String brokerUrl;
   private final MqttConnectOptions options;
+  private final int maxSchedulePayloadBytes;
   private MqttClient client;
   private volatile boolean subscribed;
   private Integer lastError;
@@ -27,9 +31,11 @@ class DeviceMqttTransport implements MqttCallback {
   DeviceMqttTransport(
       DeviceMqttMessages messages,
       @Value("${adsync.device.mqtt.broker-url}") String brokerUrl,
-      @Value("${adsync.device.mqtt.password}") String password) {
+      @Value("${adsync.device.mqtt.password}") String password,
+      @Value("${adsync.device.mqtt.max-schedule-payload-bytes}") int maxSchedulePayloadBytes) {
     this.messages = messages;
     this.brokerUrl = brokerUrl;
+    this.maxSchedulePayloadBytes = maxSchedulePayloadBytes;
     options = new MqttConnectOptions();
     options.setMqttVersion(MqttConnectOptions.MQTT_VERSION_3_1_1);
     options.setUserName("adsync-backend");
@@ -81,9 +87,14 @@ class DeviceMqttTransport implements MqttCallback {
     subscribed = true;
   }
 
-  void publish(DeviceMqttMessages.PlayMessage command) throws MqttException {
+  void publish(DeviceMqttMessages.CommandMessage command) throws MqttException {
+    byte[] payload = messages.encode(command);
+    if (command.type() == CommandType.PUBLISH_SCHEDULE
+        && payload.length > maxSchedulePayloadBytes) {
+      throw new AppException(ErrorCode.COMMAND_PAYLOAD_TOO_LARGE);
+    }
     String topic = DeviceMqttMessages.TOPIC_PREFIX + command.deviceId() + "/commands";
-    client.publish(topic, messages.encode(command), 1, false);
+    client.publish(topic, payload, 1, false);
   }
 
   @Override

@@ -167,8 +167,9 @@ class DeviceController {
   record CommandResponse(
       UUID commandId,
       UUID deviceId,
-      CommandType type,
-      UUID mediaId,
+      Device.CommandType type,
+      @JsonInclude(JsonInclude.Include.NON_NULL) UUID mediaId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) UUID scheduleVersionId,
       CommandStatus status,
       int attemptCount,
       Instant expiresAt,
@@ -177,11 +178,13 @@ class DeviceController {
       Instant createdAt,
       String lastError) {
     static CommandResponse from(Command command) {
+      var payload = command.payload();
       return new CommandResponse(
           command.id(),
           command.deviceId(),
-          CommandType.PLAY,
-          command.payload().mediaId(),
+          command.type(),
+          payload instanceof Device.Play play ? play.mediaId() : null,
+          payload instanceof Device.PublishSchedule schedule ? schedule.scheduleVersionId() : null,
           command.status(),
           command.attemptCount(),
           command.expiresAt(),

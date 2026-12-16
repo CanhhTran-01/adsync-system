@@ -17,6 +17,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -107,6 +108,17 @@ class CampaignPersistenceTest {
     persistence.update(updated);
 
     assertThat(entity.toDomain()).isEqualTo(updated);
+  }
+
+  @Test
+  void locksTheOwnedCampaignForDeletion() {
+    var persistence = new CampaignPersistence(entityManager, campaigns);
+    var campaign = sampleCampaign();
+    when(campaigns.lockOwnedForDeletion(campaignId, campaign.ownerUserId()))
+        .thenReturn(Optional.of(new CampaignEntity(campaign)));
+
+    assertThat(persistence.findOwnedForDeletion(campaignId, campaign.ownerUserId()))
+        .contains(campaign);
   }
 
   @Test

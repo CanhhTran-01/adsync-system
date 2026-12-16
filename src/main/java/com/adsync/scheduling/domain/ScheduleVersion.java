@@ -1,6 +1,7 @@
 package com.adsync.scheduling.domain;
 
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
@@ -10,9 +11,32 @@ public record ScheduleVersion(
     Status status,
     String solverScore,
     UUID createdBy,
-    Instant createdAt) {
+    Instant createdAt,
+    Instant approvedAt,
+    Instant publishedAt) {
+
+  public ScheduleVersion approved(Instant approvalTime) {
+    return new ScheduleVersion(
+        id, versionNumber, Status.APPROVED, solverScore, createdBy, createdAt, approvalTime, null);
+  }
+
+  public ScheduleVersion published(Instant publicationTime) {
+    return new ScheduleVersion(
+        id,
+        versionNumber,
+        Status.PUBLISHED,
+        solverScore,
+        createdBy,
+        createdAt,
+        approvedAt,
+        publicationTime);
+  }
+
   public enum Status {
-    DRAFT
+    DRAFT,
+    APPROVED,
+    PUBLISHED,
+    SUPERSEDED
   }
 
   public enum EntryStatus {
@@ -42,9 +66,17 @@ public record ScheduleVersion(
     }
   }
 
-  public record Draft(ScheduleVersion version, List<Entry> entries) {
-    public Draft {
+  public record Detail(ScheduleVersion version, List<Entry> entries) {
+    public Detail {
       entries = List.copyOf(entries);
     }
+  }
+
+  public record Publication(ScheduleVersion version, List<Delivery> commands) {
+    public Publication {
+      commands = commands.stream().sorted(Comparator.comparing(Delivery::deviceId)).toList();
+    }
+
+    public record Delivery(UUID deviceId, UUID commandId) {}
   }
 }

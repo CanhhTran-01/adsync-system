@@ -2,6 +2,7 @@ package com.adsync.device.infrastructure;
 
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -11,6 +12,22 @@ import org.springframework.data.jpa.repository.Query;
 
 interface JpaDeviceCommands extends JpaRepository<DeviceCommandEntity, UUID> {
   Optional<DeviceCommandEntity> findByDeviceIdAndId(UUID deviceId, UUID id);
+
+  @Query(
+      value =
+          """
+          select device_id as "deviceId", id as "commandId"
+          from device_commands
+          where command_type = 'PUBLISH_SCHEDULE' and payload ->> 'scheduleVersionId' = :versionId
+          """,
+      nativeQuery = true)
+  List<PublicationRow> findPublications(String versionId);
+
+  interface PublicationRow {
+    UUID getDeviceId();
+
+    UUID getCommandId();
+  }
 
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select c from DeviceCommandEntity c where c.deviceId = :deviceId and c.id = :id")

@@ -46,7 +46,7 @@ class DevicePlaybackTest {
     verify(media).requireReady(mediaId);
     verify(commands).create(command);
     assertThat(command.status()).isEqualTo(CommandStatus.PENDING);
-    assertThat(command.payload().mediaId()).isEqualTo(mediaId);
+    assertThat(command.payload()).isEqualTo(new Device.Play(mediaId));
   }
 
   @Test

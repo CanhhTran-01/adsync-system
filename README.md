@@ -119,6 +119,48 @@ Use `DELETE /api/v1/campaigns/{campaignId}` as the owner to remove a draft and i
 
 As the campaign owner, call `PUT /api/v1/campaigns/{campaignId}/devices` with `{"deviceIds":["<device-id>"]}` to replace the target set. Choose devices assigned to your account. Use `{"deviceIds":[]}` to clear the set. The response includes the campaign ID and saved device IDs.
 
+## Optimize and save a schedule draft
+
+Use the campaign owner's token and a campaign with target devices and ready playlist media.
+
+```powershell
+$campaignId = '<owned-campaign-id>'
+$campaign = (Invoke-RestMethod -Uri "$api/campaigns/$campaignId" -Headers $headers).campaign
+$body = @{
+    campaignIds = @($campaign.campaignId)
+    startAt = $campaign.startAt
+    endAt = $campaign.endAt
+} | ConvertTo-Json
+$draft = Invoke-RestMethod -Method Post -Uri "$api/schedules/optimize" -Headers $headers `
+    -ContentType 'application/json' -Body $body
+```
+
+The response is `201 Created` with the saved `scheduleVersionId`, `DRAFT` status, solver score, and scheduled entries. The `unassigned` array lists playbacks for which the solver found no placement.
+
+List your saved schedule versions, newest first, with `GET /api/v1/schedules?page=0&size=20`. Each item includes its `scheduleVersionId` for opening the saved schedule.
+
+Open a saved schedule as its owner with `GET /api/v1/schedules/{scheduleVersionId}`. The response includes its stored metadata and entries in chronological order.
+
+```powershell
+Invoke-RestMethod -Uri "$api/schedules/$($draft.scheduleVersionId)" -Headers $headers
+```
+
+Approve a draft as its owner. The response includes the `APPROVED` status and the recorded approval time.
+
+```powershell
+Invoke-RestMethod -Method Post -Uri "$api/schedules/$($draft.scheduleVersionId)/approve" -Headers $headers
+```
+
+Publish the approved schedule after confirming. The backend returns `202 Accepted`, saves the `PUBLISHED` status, and queues one `PUBLISH_SCHEDULE` command for each device that has schedule entries. Each command ID identifies the device's delivery and ACK status. Repeating the request returns the original publication time and command IDs.
+
+```powershell
+$publication = Invoke-RestMethod -Method Post -Uri "$api/schedules/$($draft.scheduleVersionId)/publish" -Headers $headers `
+    -ContentType 'application/json' -Body '{"confirmed":true}'
+$publication.commands | ForEach-Object {
+    Invoke-RestMethod -Uri "$api/devices/$($_.deviceId)/commands/$($_.commandId)" -Headers $headers
+}
+```
+
 ## Assign a device and send a playback command
 
 An `ADMIN` provisions `USER` accounts and assigns devices by email. A `USER` can see their assigned devices and send `PLAY` when a device is online. The administrator can inspect any device and its command results.

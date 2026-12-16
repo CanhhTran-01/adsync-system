@@ -4,9 +4,11 @@ import com.adsync.content.domain.MediaFormat.Type;
 import com.adsync.device.application.DeviceCommands;
 import com.adsync.device.application.DeviceTelemetry;
 import com.adsync.device.domain.Device.Acknowledgement;
+import com.adsync.device.domain.Device.CommandType;
 import com.adsync.device.domain.Device.Heartbeat;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.eclipse.paho.client.mqttv3.MqttMessage;
@@ -64,17 +66,33 @@ class DeviceMqttMessages {
     }
   }
 
-  byte[] encode(PlayMessage command) {
+  byte[] encode(CommandMessage command) {
     return json.writeValueAsBytes(command);
   }
 
-  record PlayMessage(
+  record CommandMessage(
       UUID commandId,
       UUID deviceId,
-      String type,
+      CommandType type,
       @JsonFormat(shape = JsonFormat.Shape.STRING) Instant issuedAt,
       @JsonFormat(shape = JsonFormat.Shape.STRING) Instant expiresAt,
-      PlayPayload payload) {}
+      OutboundPayload payload) {}
 
-  record PlayPayload(UUID mediaId, String downloadUrl, String checksumSha256, Type mediaType) {}
+  sealed interface OutboundPayload permits PlayPayload, SchedulePayload {}
+
+  record PlayPayload(UUID mediaId, String downloadUrl, String checksumSha256, Type mediaType)
+      implements OutboundPayload {}
+
+  record SchedulePayload(UUID scheduleVersionId, List<ScheduledMedia> entries)
+      implements OutboundPayload {}
+
+  record ScheduledMedia(
+      UUID entryId,
+      UUID mediaId,
+      UUID campaignId,
+      @JsonFormat(shape = JsonFormat.Shape.STRING) Instant startAt,
+      @JsonFormat(shape = JsonFormat.Shape.STRING) Instant endAt,
+      String downloadUrl,
+      String checksumSha256,
+      Type mediaType) {}
 }

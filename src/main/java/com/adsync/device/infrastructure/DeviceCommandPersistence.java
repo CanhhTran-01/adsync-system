@@ -3,7 +3,9 @@ package com.adsync.device.infrastructure;
 import com.adsync.device.application.DeviceCommands;
 import com.adsync.device.domain.Device.Acknowledgement;
 import com.adsync.device.domain.Device.Command;
+import com.adsync.device.domain.Device.Command.Reference;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +25,13 @@ class DeviceCommandPersistence implements DeviceCommands {
   @Override
   public Optional<Command> find(UUID deviceId, UUID commandId) {
     return commands.findByDeviceIdAndId(deviceId, commandId).map(DeviceCommandEntity::toDomain);
+  }
+
+  @Override
+  public List<Reference> findPublications(UUID scheduleVersionId) {
+    return commands.findPublications(scheduleVersionId.toString()).stream()
+        .map(row -> new Reference(row.getDeviceId(), row.getCommandId()))
+        .toList();
   }
 
   @Override
@@ -49,6 +58,14 @@ class DeviceCommandPersistence implements DeviceCommands {
     commands
         .lockByDeviceIdAndId(command.deviceId(), command.id())
         .ifPresent(entity -> entity.recordSent(command.attemptCount(), now));
+  }
+
+  @Override
+  @Transactional
+  public void recordFailure(Command command, String reason, Instant now) {
+    commands
+        .lockByDeviceIdAndId(command.deviceId(), command.id())
+        .ifPresent(entity -> entity.recordFailure(command.attemptCount(), reason, now));
   }
 
   @Override

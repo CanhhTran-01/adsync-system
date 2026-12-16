@@ -3,7 +3,7 @@ package com.adsync.scheduling.application;
 import com.adsync.identity.application.CurrentUser;
 import com.adsync.scheduling.domain.SchedulePlan.Playback;
 import com.adsync.scheduling.domain.SchedulePlan.Window;
-import com.adsync.scheduling.domain.ScheduleVersion.Draft;
+import com.adsync.scheduling.domain.ScheduleVersion.Detail;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -21,11 +21,11 @@ public class ScheduleDraftService {
     // Hoàn tất tối ưu trước khi mở giao dịch lưu phiên bản và các lượt đã xếp.
     var plan = optimization.optimize(user, campaignIds, window);
     var now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-    Draft draft = drafts.create(user.id(), now, plan.score(), plan.entries());
+    Detail draft = drafts.create(user.id(), now, plan.score(), plan.entries());
     return new Result(draft, plan.unassigned());
   }
 
-  public record Result(Draft draft, List<Playback> unassigned) {
+  public record Result(Detail draft, List<Playback> unassigned) {
     public Result {
       unassigned = List.copyOf(unassigned);
     }
