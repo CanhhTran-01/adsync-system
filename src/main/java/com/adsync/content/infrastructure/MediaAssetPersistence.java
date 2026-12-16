@@ -34,13 +34,22 @@ class MediaAssetPersistence implements MediaAssets {
   }
 
   @Override
+  public Optional<MediaAsset> findByIdAndCreatedBy(UUID id, UUID createdBy) {
+    return repository.findByIdAndCreatedBy(id, createdBy).map(MediaAssetEntity::toDomain);
+  }
+
+  @Override
   public List<MediaAsset> findAllById(List<UUID> ids) {
     return repository.findAllById(ids).stream().map(MediaAssetEntity::toDomain).toList();
   }
 
   @Override
-  public Page<MediaAsset> findAll(Type mediaType, Status status, String keyword, Pageable page) {
-    Specification<MediaAssetEntity> filters = Specification.unrestricted();
+  public Page<MediaAsset> findAll(
+      UUID createdBy, Type mediaType, Status status, String keyword, Pageable page) {
+    Specification<MediaAssetEntity> filters =
+        createdBy == null
+            ? Specification.unrestricted()
+            : (root, query, builder) -> builder.equal(root.get("createdBy"), createdBy);
     if (mediaType != null) {
       filters =
           filters.and((root, query, builder) -> builder.equal(root.get("mediaType"), mediaType));

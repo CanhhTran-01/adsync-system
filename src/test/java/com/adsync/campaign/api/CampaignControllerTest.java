@@ -123,12 +123,15 @@ class CampaignControllerTest {
     var details = new Details(UUID.randomUUID(), "Demo", null, now, now.plusSeconds(3600), 5, null);
     var campaign = new Campaign(campaignId, user.id(), details, Status.DRAFT, now, now);
     var deviceIds = List.of(UUID.randomUUID(), UUID.randomUUID());
-    when(service.get(user, campaignId)).thenReturn(new Detail(campaign, deviceIds));
+    when(service.getWithPlaylistName(user, campaignId))
+        .thenReturn(
+            new CampaignService.DetailWithPlaylist(new Detail(campaign, deviceIds), "Lobby"));
 
     var response = controller.get(campaignId, user);
 
     assertThat(response.campaign()).isEqualTo(CampaignResponse.from(campaign));
     assertThat(response.deviceIds()).containsExactlyElementsOf(deviceIds);
+    assertThat(response.playlistName()).isEqualTo("Lobby");
   }
 
   @Test

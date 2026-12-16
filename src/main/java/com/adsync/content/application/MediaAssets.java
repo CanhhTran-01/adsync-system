@@ -14,7 +14,10 @@ public interface MediaAssets {
 
   Optional<MediaAsset> findById(UUID id);
 
+  Optional<MediaAsset> findByIdAndCreatedBy(UUID id, UUID createdBy);
+
   List<MediaAsset> findAllById(List<UUID> ids);
 
-  Page<MediaAsset> findAll(Type mediaType, Status processingStatus, String keyword, Pageable page);
+  Page<MediaAsset> findAll(
+      UUID createdBy, Type mediaType, Status processingStatus, String keyword, Pageable page);
 }

@@ -26,13 +26,13 @@ class PlaylistPersistence implements Playlists {
   }
 
   @Override
-  public boolean existsById(UUID id) {
-    return playlists.existsById(id);
+  public Optional<Playlist> findById(UUID id) {
+    return playlists.findById(id).map(PlaylistEntity::toDomain);
   }
 
   @Override
-  public Page<Playlist> findAll(Pageable page) {
-    return playlists.findAll(page).map(PlaylistEntity::toDomain);
+  public Page<Playlist> findAllByCreatedBy(UUID createdBy, Pageable page) {
+    return playlists.findAllByCreatedBy(createdBy, page).map(PlaylistEntity::toDomain);
   }
 
   @Override
@@ -52,9 +52,9 @@ class PlaylistPersistence implements Playlists {
   }
 
   @Override
-  public Optional<Detail> findDetailForUpdate(UUID id) {
+  public Optional<Detail> findOwnedDetailForUpdate(UUID id, UUID createdBy) {
     // Khóa bản ghi playlist trước khi đọc các mục để các lần chỉnh sửa nối tiếp nhau.
-    return playlists.lockById(id).flatMap(playlist -> findDetail(id));
+    return playlists.lockOwnedById(id, createdBy).flatMap(playlist -> findDetail(id));
   }
 
   @Override

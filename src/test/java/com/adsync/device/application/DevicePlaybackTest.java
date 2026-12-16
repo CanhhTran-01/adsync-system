@@ -2,6 +2,7 @@ package com.adsync.device.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -43,10 +44,24 @@ class DevicePlaybackTest {
 
     var command = playback.play(operator, deviceId, mediaId);
 
-    verify(media).requireReady(mediaId);
+    verify(media).requireOwnedReady(mediaId, operator.id());
     verify(commands).create(command);
     assertThat(command.status()).isEqualTo(CommandStatus.PENDING);
     assertThat(command.payload()).isEqualTo(new Device.Play(mediaId));
+  }
+
+  @Test
+  void assignedUserCannotQueueMediaOwnedBySomeoneElse() {
+    assignedTo(operator.id(), Instant.now());
+    doThrow(new AppException(ErrorCode.MEDIA_NOT_FOUND))
+        .when(media)
+        .requireOwnedReady(mediaId, operator.id());
+
+    assertThatThrownBy(() -> playback.play(operator, deviceId, mediaId))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.MEDIA_NOT_FOUND));
+    verifyNoInteractions(commands);
   }
 
   @Test

@@ -54,7 +54,7 @@ class PlaylistServiceTest {
 
   @Test
   void returnsNotFoundForAnUnknownPlaylist() {
-    assertThatThrownBy(() -> service.get(playlist.id()))
+    assertThatThrownBy(() -> service.getOwned(playlist.id(), creator))
         .isInstanceOfSatisfying(
             AppException.class,
             error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.PLAYLIST_NOT_FOUND));
@@ -110,27 +110,57 @@ class PlaylistServiceTest {
 
   @Test
   void canCheckPlaylistExistenceWithoutLoadingItsItems() {
-    when(playlists.existsById(playlist.id())).thenReturn(true);
+    when(playlists.findById(playlist.id())).thenReturn(Optional.of(playlist));
 
-    service.requireExists(playlist.id());
+    service.requireOwned(playlist.id(), creator);
 
     verify(playlists, never()).findDetail(any());
   }
 
   @Test
-  void requiresAnExistingPlaylist() {
-    assertThatThrownBy(() -> service.requireExists(playlist.id()))
+  void requiresAPlaylistOwnedByTheUser() {
+    when(playlists.findById(playlist.id())).thenReturn(Optional.of(playlist));
+
+    assertThatThrownBy(() -> service.requireOwned(playlist.id(), UUID.randomUUID()))
         .isInstanceOfSatisfying(
             AppException.class,
             error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.PLAYLIST_NOT_FOUND));
   }
 
   @Test
+  void hidesPlaylistDetailsFromAnotherUser() {
+    givenPlaybackItems(first);
+
+    assertThatThrownBy(() -> service.getOwned(playlist.id(), UUID.randomUUID()))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.PLAYLIST_NOT_FOUND));
+  }
+
+  @Test
+  void cannotAppendReorderOrRemoveOnAnotherUsersPlaylist() {
+    givenItems(first);
+    UUID otherUser = UUID.randomUUID();
+
+    assertThatThrownBy(() -> service.append(playlist.id(), mediaId, otherUser))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.PLAYLIST_NOT_FOUND));
+    assertThatThrownBy(() -> service.reorder(playlist.id(), List.of(first.id()), otherUser))
+        .isInstanceOf(AppException.class);
+    assertThatThrownBy(() -> service.remove(playlist.id(), first.id(), otherUser))
+        .isInstanceOf(AppException.class);
+    verifyNoInteractions(mediaAssets);
+    verify(playlists, never()).updateItems(any());
+  }
+
+  @Test
   void appendsReadyMediaUsingASeparateItemIdForTheSameMedia() {
     givenItems(first);
-    when(mediaAssets.findById(mediaId)).thenReturn(Optional.of(media(Status.READY)));
+    when(mediaAssets.findByIdAndCreatedBy(mediaId, creator))
+        .thenReturn(Optional.of(media(Status.READY)));
 
-    Item added = service.append(playlist.id(), mediaId);
+    Item added = service.append(playlist.id(), mediaId, creator);
 
     assertThat(added.id()).isNotEqualTo(first.id());
     assertThat(added.mediaId()).isEqualTo(first.mediaId());
@@ -141,9 +171,10 @@ class PlaylistServiceTest {
   @Test
   void rejectsNonReadyMediaWithoutChangingThePlaylist() {
     givenItems(first);
-    when(mediaAssets.findById(mediaId)).thenReturn(Optional.of(media(Status.PROCESSING)));
+    when(mediaAssets.findByIdAndCreatedBy(mediaId, creator))
+        .thenReturn(Optional.of(media(Status.PROCESSING)));
 
-    assertThatThrownBy(() -> service.append(playlist.id(), mediaId))
+    assertThatThrownBy(() -> service.append(playlist.id(), mediaId, creator))
         .isInstanceOfSatisfying(
             AppException.class,
             error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.MEDIA_NOT_READY));
@@ -151,10 +182,11 @@ class PlaylistServiceTest {
   }
 
   @Test
-  void rejectsAnUnknownMediaAssetWithoutChangingThePlaylist() {
+  void rejectsAnotherUsersMediaWithoutChangingThePlaylist() {
     givenItems(first);
+    when(mediaAssets.findById(mediaId)).thenReturn(Optional.of(media(Status.READY)));
 
-    assertThatThrownBy(() -> service.append(playlist.id(), mediaId))
+    assertThatThrownBy(() -> service.append(playlist.id(), mediaId, creator))
         .isInstanceOfSatisfying(
             AppException.class,
             error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.MEDIA_NOT_FOUND));
@@ -165,7 +197,7 @@ class PlaylistServiceTest {
   void reordersItemsThatReferToTheSameMedia() {
     givenItems(first, second);
 
-    Detail reordered = service.reorder(playlist.id(), List.of(second.id(), first.id()));
+    Detail reordered = service.reorder(playlist.id(), List.of(second.id(), first.id()), creator);
 
     assertThat(reordered.items()).extracting(Item::id).containsExactly(second.id(), first.id());
     assertThat(reordered.items()).extracting(Item::position).containsExactly(1, 2);
@@ -186,7 +218,8 @@ class PlaylistServiceTest {
   void leavesPlaylistUnchangedWhenRequestedOrderMatchesCurrentOrder() {
     Detail current = givenItems(first, second);
 
-    assertThat(service.reorder(playlist.id(), List.of(first.id(), second.id()))).isEqualTo(current);
+    assertThat(service.reorder(playlist.id(), List.of(first.id(), second.id()), creator))
+        .isEqualTo(current);
     verify(playlists, never()).updateItems(any());
   }
 
@@ -194,7 +227,7 @@ class PlaylistServiceTest {
   void removesAnItemAndClosesTheGapInPositions() {
     givenItems(first, second, third);
 
-    service.remove(playlist.id(), second.id());
+    service.remove(playlist.id(), second.id(), creator);
 
     List<Item> remaining = savedDetail().items();
     assertThat(remaining).extracting(Item::id).containsExactly(first.id(), third.id());
@@ -205,7 +238,7 @@ class PlaylistServiceTest {
   void cannotRemoveAnItemOutsideThePlaylist() {
     givenItems(first);
 
-    assertThatThrownBy(() -> service.remove(playlist.id(), second.id()))
+    assertThatThrownBy(() -> service.remove(playlist.id(), second.id(), creator))
         .isInstanceOfSatisfying(
             AppException.class,
             error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.PLAYLIST_ITEM_NOT_FOUND));
@@ -214,7 +247,8 @@ class PlaylistServiceTest {
 
   private Detail givenItems(Item... items) {
     var detail = new Detail(playlist, List.of(items));
-    when(playlists.findDetailForUpdate(playlist.id())).thenReturn(Optional.of(detail));
+    when(playlists.findOwnedDetailForUpdate(playlist.id(), creator))
+        .thenReturn(Optional.of(detail));
     return detail;
   }
 
@@ -230,7 +264,7 @@ class PlaylistServiceTest {
   }
 
   private void assertInvalidOrder(List<UUID> itemIds) {
-    assertThatThrownBy(() -> service.reorder(playlist.id(), itemIds))
+    assertThatThrownBy(() -> service.reorder(playlist.id(), itemIds, creator))
         .isInstanceOfSatisfying(
             AppException.class,
             error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.INVALID_PLAYLIST_ORDER));

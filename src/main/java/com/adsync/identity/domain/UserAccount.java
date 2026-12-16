@@ -7,6 +7,8 @@ import java.util.UUID;
 public record UserAccount(
     UUID id, String email, String passwordHash, String displayName, Role role, boolean enabled) {
 
+  public record DisplayName(UUID id, String displayName) {}
+
   public enum Role {
     ADMIN,
     USER

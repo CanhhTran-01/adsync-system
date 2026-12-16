@@ -59,7 +59,7 @@ class CampaignServiceTest {
     assertThat(campaign.details())
         .isEqualTo(new Details(playlistId, "Lobby ads", "Demo", START, END, 3, 25L));
     assertThat(campaign.createdAt()).isNotNull().isEqualTo(campaign.updatedAt());
-    verify(playlists).requireExists(playlistId);
+    verify(playlists).requireOwned(playlistId, user.id());
     verify(campaigns).create(campaign);
   }
 
@@ -92,7 +92,7 @@ class CampaignServiceTest {
     var details = new Details(playlistId, "Lobby ads", null, START, END, 0, null);
     doThrow(new AppException(ErrorCode.PLAYLIST_NOT_FOUND))
         .when(playlists)
-        .requireExists(playlistId);
+        .requireOwned(playlistId, user.id());
 
     assertThatThrownBy(() -> service.create(user, details))
         .isInstanceOfSatisfying(
@@ -201,7 +201,7 @@ class CampaignServiceTest {
     assertThat(updated.details())
         .isEqualTo(new Details(newPlaylist, "Lobby ads", null, START, END, 3, null));
     var calls = inOrder(playlists, campaigns);
-    calls.verify(playlists).requireExists(newPlaylist);
+    calls.verify(playlists).requireOwned(newPlaylist, user.id());
     calls.verify(campaigns).update(updated);
   }
 
@@ -239,7 +239,7 @@ class CampaignServiceTest {
     var changes = new Changes(newPlaylist, null, null, false, null, null, null, null, false);
     doThrow(new AppException(ErrorCode.PLAYLIST_NOT_FOUND))
         .when(playlists)
-        .requireExists(newPlaylist);
+        .requireOwned(newPlaylist, user.id());
 
     assertThatThrownBy(() -> service.update(user, campaignId, changes))
         .isInstanceOfSatisfying(

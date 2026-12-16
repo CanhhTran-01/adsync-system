@@ -54,12 +54,14 @@ class PlaylistPersistenceTest {
   @Test
   void locksThePlaylistBeforeLoadingItemsForAnEdit() {
     var row = row(item(1));
-    when(playlists.lockById(playlist.id())).thenReturn(Optional.of(entity));
+    when(playlists.lockOwnedById(playlist.id(), playlist.createdBy()))
+        .thenReturn(Optional.of(entity));
     when(playlists.findDetailRows(playlist.id())).thenReturn(List.of(row));
 
-    assertThat(persistence.findDetailForUpdate(playlist.id())).isPresent();
+    assertThat(persistence.findOwnedDetailForUpdate(playlist.id(), playlist.createdBy()))
+        .isPresent();
     var calls = inOrder(playlists);
-    calls.verify(playlists).lockById(playlist.id());
+    calls.verify(playlists).lockOwnedById(playlist.id(), playlist.createdBy());
     calls.verify(playlists).findDetailRows(playlist.id());
   }
 

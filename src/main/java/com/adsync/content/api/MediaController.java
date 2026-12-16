@@ -2,7 +2,7 @@ package com.adsync.content.api;
 
 import com.adsync.common.error.AppException;
 import com.adsync.common.error.ErrorCode;
-import com.adsync.content.application.MediaAssets;
+import com.adsync.content.application.MediaCatalog;
 import com.adsync.content.application.MediaUploadService;
 import com.adsync.content.domain.MediaAsset;
 import com.adsync.content.domain.MediaAsset.Status;
@@ -37,7 +37,7 @@ import org.springframework.web.multipart.MultipartFile;
 @RequiredArgsConstructor
 class MediaController {
   private final MediaUploadService uploads;
-  private final MediaAssets assets;
+  private final MediaCatalog catalog;
 
   @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   ResponseEntity<MediaResponse> upload(
@@ -49,20 +49,25 @@ class MediaController {
       throw new AppException(ErrorCode.MEDIA_UPLOAD_FAILED, error);
     }
     return ResponseEntity.created(URI.create("/api/v1/media/" + asset.id()))
-        .body(MediaResponse.from(asset));
+        .body(MediaResponse.from(asset, null));
   }
 
   @GetMapping
   MediaPage list(
+      @AuthenticationPrincipal CurrentUser user,
       @RequestParam(required = false) Type mediaType,
       @RequestParam(required = false) Status processingStatus,
       @RequestParam(required = false) @Size(max = 255) String keyword,
       @RequestParam(defaultValue = "0") @Min(0) @Max(100_000) int page,
       @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
     var pageRequest = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
-    Page<MediaAsset> results = assets.findAll(mediaType, processingStatus, keyword, pageRequest);
+    Page<MediaAsset> results =
+        catalog.list(user, mediaType, processingStatus, keyword, pageRequest);
+    var uploaders = catalog.uploaderNames(user, results.getContent());
     return new MediaPage(
-        results.map(MediaResponse::from).getContent(),
+        results
+            .map(asset -> MediaResponse.from(asset, uploaders.get(asset.createdBy())))
+            .getContent(),
         results.getNumber(),
         results.getSize(),
         results.getTotalElements(),
@@ -70,11 +75,10 @@ class MediaController {
   }
 
   @GetMapping("/{mediaId}")
-  MediaResponse get(@PathVariable UUID mediaId) {
-    return assets
-        .findById(mediaId)
-        .map(MediaResponse::from)
-        .orElseThrow(() -> new AppException(ErrorCode.MEDIA_NOT_FOUND));
+  MediaResponse get(@PathVariable UUID mediaId, @AuthenticationPrincipal CurrentUser user) {
+    MediaAsset asset = catalog.get(user, mediaId);
+    return MediaResponse.from(
+        asset, catalog.uploaderNames(user, List.of(asset)).get(asset.createdBy()));
   }
 
   record MediaPage(
@@ -94,9 +98,10 @@ class MediaController {
       Integer height,
       boolean hasThumbnail,
       UUID createdBy,
+      String createdByName,
       Instant createdAt,
       Instant updatedAt) {
-    static MediaResponse from(MediaAsset asset) {
+    static MediaResponse from(MediaAsset asset, String createdByName) {
       return new MediaResponse(
           asset.id(),
           asset.originalName(),
@@ -111,6 +116,7 @@ class MediaController {
           asset.metadata().height(),
           asset.thumbnailKey() != null,
           asset.createdBy(),
+          createdByName,
           asset.createdAt(),
           asset.updatedAt());
     }

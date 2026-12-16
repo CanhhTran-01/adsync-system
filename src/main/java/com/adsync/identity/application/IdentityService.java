@@ -4,10 +4,14 @@ import com.adsync.common.error.AppException;
 import com.adsync.common.error.ErrorCode;
 import com.adsync.identity.application.AccountUserDetailsService.AccountPrincipal;
 import com.adsync.identity.domain.UserAccount;
+import com.adsync.identity.domain.UserAccount.DisplayName;
 import com.adsync.identity.domain.UserAccounts;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.AccountStatusException;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -51,5 +55,11 @@ public class IdentityService {
         .findByEmail(UserAccount.normalizeEmail(email))
         .filter(account -> account.enabled() && account.role() == UserAccount.Role.USER)
         .map(UserAccount::id);
+  }
+
+  public Map<UUID, String> findDisplayNames(List<UUID> ids) {
+    return users.findDisplayNamesByIdIn(ids).stream()
+        .filter(account -> account.displayName() != null && !account.displayName().isBlank())
+        .collect(Collectors.toMap(DisplayName::id, DisplayName::displayName));
   }
 }

@@ -2,7 +2,6 @@ package com.adsync.campaign.api;
 
 import com.adsync.campaign.application.CampaignService;
 import com.adsync.campaign.domain.Campaign;
-import com.adsync.campaign.domain.Campaign.Detail;
 import com.adsync.campaign.domain.Campaign.Details;
 import com.adsync.campaign.domain.Campaign.Status;
 import com.adsync.identity.application.CurrentUser;
@@ -68,8 +67,10 @@ class CampaignController {
   @GetMapping("/{campaignId}")
   CampaignDetailResponse get(
       @PathVariable UUID campaignId, @AuthenticationPrincipal CurrentUser user) {
-    Detail detail = campaigns.get(user, campaignId);
-    return new CampaignDetailResponse(CampaignResponse.from(detail.campaign()), detail.deviceIds());
+    var result = campaigns.getWithPlaylistName(user, campaignId);
+    var detail = result.detail();
+    return new CampaignDetailResponse(
+        CampaignResponse.from(detail.campaign()), detail.deviceIds(), result.playlistName());
   }
 
   @PatchMapping("/{campaignId}")
@@ -102,7 +103,8 @@ class CampaignController {
   record CampaignPage(
       List<CampaignResponse> items, int page, int size, long totalElements, int totalPages) {}
 
-  record CampaignDetailResponse(CampaignResponse campaign, List<UUID> deviceIds) {}
+  record CampaignDetailResponse(
+      CampaignResponse campaign, List<UUID> deviceIds, String playlistName) {}
 
   record CreateCampaignRequest(
       @NotNull UUID playlistId,

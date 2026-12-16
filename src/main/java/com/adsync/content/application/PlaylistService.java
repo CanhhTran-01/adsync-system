@@ -36,24 +36,38 @@ public class PlaylistService {
     return playlist;
   }
 
-  public Page<Playlist> list(Pageable page) {
-    return playlists.findAll(page);
+  public Page<Playlist> list(UUID ownerId, Pageable page) {
+    return playlists.findAllByCreatedBy(ownerId, page);
   }
 
-  public void requireExists(UUID id) {
-    if (!playlists.existsById(id)) {
-      throw new AppException(ErrorCode.PLAYLIST_NOT_FOUND);
-    }
+  public void requireOwned(UUID id, UUID ownerId) {
+    playlists
+        .findById(id)
+        .filter(playlist -> ownerId.equals(playlist.createdBy()))
+        .orElseThrow(() -> new AppException(ErrorCode.PLAYLIST_NOT_FOUND));
   }
 
-  public Detail get(UUID id) {
+  public Detail getOwned(UUID id, UUID ownerId) {
     return playlists
         .findDetail(id)
+        .filter(detail -> ownerId.equals(detail.playlist().createdBy()))
+        .orElseThrow(() -> new AppException(ErrorCode.PLAYLIST_NOT_FOUND));
+  }
+
+  public String getName(UUID id) {
+    return playlists
+        .findById(id)
+        .map(Playlist::name)
         .orElseThrow(() -> new AppException(ErrorCode.PLAYLIST_NOT_FOUND));
   }
 
   public List<PlaybackItem> getReadyItems(UUID id) {
-    List<Item> items = get(id).items();
+    // Bên gọi kiểm tra quyền với chiến dịch trước khi đọc playlist đã liên kết.
+    List<Item> items =
+        playlists
+            .findDetail(id)
+            .orElseThrow(() -> new AppException(ErrorCode.PLAYLIST_NOT_FOUND))
+            .items();
     if (items.isEmpty()) {
       return List.of();
     }
@@ -78,11 +92,11 @@ public class PlaylistService {
   }
 
   @Transactional
-  public Item append(UUID id, UUID mediaId) {
-    Detail detail = requireForUpdate(id);
+  public Item append(UUID id, UUID mediaId, UUID ownerId) {
+    Detail detail = requireForUpdate(id, ownerId);
     var media =
         mediaAssets
-            .findById(mediaId)
+            .findByIdAndCreatedBy(mediaId, ownerId)
             .orElseThrow(() -> new AppException(ErrorCode.MEDIA_NOT_FOUND));
     requireReady(media);
 
@@ -95,8 +109,8 @@ public class PlaylistService {
   }
 
   @Transactional
-  public Detail reorder(UUID id, List<UUID> itemIds) {
-    Detail detail = requireForUpdate(id);
+  public Detail reorder(UUID id, List<UUID> itemIds, UUID ownerId) {
+    Detail detail = requireForUpdate(id, ownerId);
     var byId = detail.items().stream().collect(Collectors.toMap(Item::id, Function.identity()));
     // Gửi đủ ID mục hiện tại để một yêu cầu cũ không làm mất mục vừa được thêm.
     if (itemIds.size() != byId.size() || !byId.keySet().equals(new HashSet<>(itemIds))) {
@@ -111,8 +125,8 @@ public class PlaylistService {
   }
 
   @Transactional
-  public void remove(UUID id, UUID itemId) {
-    Detail detail = requireForUpdate(id);
+  public void remove(UUID id, UUID itemId, UUID ownerId) {
+    Detail detail = requireForUpdate(id, ownerId);
     List<Item> remaining =
         detail.items().stream().filter(item -> !item.id().equals(itemId)).toList();
     if (remaining.size() == detail.items().size()) {
@@ -121,9 +135,9 @@ public class PlaylistService {
     saveOrder(detail, remaining);
   }
 
-  private Detail requireForUpdate(UUID id) {
+  private Detail requireForUpdate(UUID id, UUID ownerId) {
     return playlists
-        .findDetailForUpdate(id)
+        .findOwnedDetailForUpdate(id, ownerId)
         .orElseThrow(() -> new AppException(ErrorCode.PLAYLIST_NOT_FOUND));
   }
 

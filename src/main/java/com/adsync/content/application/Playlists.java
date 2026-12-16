@@ -10,13 +10,13 @@ import org.springframework.data.domain.Pageable;
 public interface Playlists {
   void create(Playlist playlist);
 
-  boolean existsById(UUID id);
+  Optional<Playlist> findById(UUID id);
 
-  Page<Playlist> findAll(Pageable page);
+  Page<Playlist> findAllByCreatedBy(UUID createdBy, Pageable page);
 
   Optional<Detail> findDetail(UUID id);
 
-  Optional<Detail> findDetailForUpdate(UUID id);
+  Optional<Detail> findOwnedDetailForUpdate(UUID id, UUID createdBy);
 
   void updateItems(Detail detail);
 }

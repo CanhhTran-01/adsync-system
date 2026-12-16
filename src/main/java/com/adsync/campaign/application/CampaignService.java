@@ -33,7 +33,7 @@ public class CampaignService {
   public Campaign create(CurrentUser user, Details details) {
     requireUser(user);
     Details normalized = normalize(details);
-    playlists.requireExists(normalized.playlistId());
+    playlists.requireOwned(normalized.playlistId(), user.id());
 
     Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
     var campaign = new Campaign(UUID.randomUUID(), user.id(), normalized, Status.DRAFT, now, now);
@@ -55,6 +55,13 @@ public class CampaignService {
         .orElseThrow(() -> new AppException(ErrorCode.CAMPAIGN_NOT_FOUND));
   }
 
+  @Transactional(readOnly = true)
+  public DetailWithPlaylist getWithPlaylistName(CurrentUser user, UUID campaignId) {
+    Detail detail = get(user, campaignId);
+    return new DetailWithPlaylist(
+        detail, playlists.getName(detail.campaign().details().playlistId()));
+  }
+
   @Transactional
   public Campaign update(CurrentUser user, UUID campaignId, Changes changes) {
     Campaign current = requireOwnedDraftForUpdate(user, campaignId);
@@ -65,7 +72,7 @@ public class CampaignService {
       return current;
     }
     if (!details.playlistId().equals(current.details().playlistId())) {
-      playlists.requireExists(details.playlistId());
+      playlists.requireOwned(details.playlistId(), user.id());
     }
 
     Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
@@ -145,4 +152,6 @@ public class CampaignService {
         details.priority(),
         details.targetPlayCount());
   }
+
+  public record DetailWithPlaylist(Detail detail, String playlistName) {}
 }

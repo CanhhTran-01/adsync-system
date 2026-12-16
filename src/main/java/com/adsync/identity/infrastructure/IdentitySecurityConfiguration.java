@@ -50,23 +50,23 @@ class IdentitySecurityConfiguration {
                     .requestMatchers("/api/v1/users", "/api/v1/users/**")
                     .hasRole("ADMIN")
                     .requestMatchers(HttpMethod.POST, "/api/v1/media")
-                    .hasRole("ADMIN")
+                    .hasRole("USER")
                     .requestMatchers(HttpMethod.GET, "/api/v1/media", "/api/v1/media/{mediaId}")
-                    .authenticated()
+                    .hasAnyRole("ADMIN", "USER")
                     .requestMatchers(
                         HttpMethod.GET, "/api/v1/playlists", "/api/v1/playlists/{playlistId}")
-                    .authenticated()
+                    .hasRole("USER")
                     .requestMatchers(
                         HttpMethod.POST,
                         "/api/v1/playlists",
                         "/api/v1/playlists/{playlistId}/items")
-                    .hasRole("ADMIN")
+                    .hasRole("USER")
                     .requestMatchers(
                         HttpMethod.PATCH, "/api/v1/playlists/{playlistId}/items/reorder")
-                    .hasRole("ADMIN")
+                    .hasRole("USER")
                     .requestMatchers(
                         HttpMethod.DELETE, "/api/v1/playlists/{playlistId}/items/{itemId}")
-                    .hasRole("ADMIN")
+                    .hasRole("USER")
                     .requestMatchers(HttpMethod.POST, "/api/v1/campaigns")
                     .hasRole("USER")
                     .requestMatchers(

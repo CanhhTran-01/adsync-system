@@ -19,6 +19,14 @@ public class MediaDownloads {
     readyAsset(mediaId);
   }
 
+  public void requireOwnedReady(UUID mediaId, UUID ownerId) {
+    var asset =
+        assets
+            .findByIdAndCreatedBy(mediaId, ownerId)
+            .orElseThrow(() -> new AppException(ErrorCode.MEDIA_NOT_FOUND));
+    requireReady(asset);
+  }
+
   public boolean exists(UUID mediaId) {
     return assets.findById(mediaId).isPresent();
   }
@@ -34,10 +42,14 @@ public class MediaDownloads {
   private MediaAsset readyAsset(UUID mediaId) {
     MediaAsset asset =
         assets.findById(mediaId).orElseThrow(() -> new AppException(ErrorCode.MEDIA_NOT_FOUND));
+    requireReady(asset);
+    return asset;
+  }
+
+  private static void requireReady(MediaAsset asset) {
     if (asset.processingStatus() != MediaAsset.Status.READY) {
       throw new AppException(ErrorCode.MEDIA_NOT_READY);
     }
-    return asset;
   }
 
   public record Download(String url, String checksumSha256, Type mediaType) {}

@@ -39,7 +39,7 @@ public class DevicePlayback {
     if (telemetry.status(device, now) == Device.Status.OFFLINE) {
       throw new AppException(ErrorCode.DEVICE_OFFLINE);
     }
-    media.requireReady(mediaId);
+    media.requireOwnedReady(mediaId, user.id());
     var command =
         new Command(
             UUID.randomUUID(),

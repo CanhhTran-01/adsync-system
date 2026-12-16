@@ -50,10 +50,11 @@ class PlaylistController {
 
   @GetMapping
   PlaylistPage list(
+      @AuthenticationPrincipal CurrentUser user,
       @RequestParam(defaultValue = "0") @Min(0) @Max(100_000) int page,
       @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
     var pageRequest = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
-    var results = playlists.list(pageRequest);
+    var results = playlists.list(user.id(), pageRequest);
     return new PlaylistPage(
         results.map(PlaylistResponse::from).getContent(),
         results.getNumber(),
@@ -63,27 +64,34 @@ class PlaylistController {
   }
 
   @GetMapping("/{playlistId}")
-  PlaylistDetail get(@PathVariable UUID playlistId) {
-    return PlaylistDetail.from(playlists.get(playlistId));
+  PlaylistDetail get(@PathVariable UUID playlistId, @AuthenticationPrincipal CurrentUser user) {
+    return PlaylistDetail.from(playlists.getOwned(playlistId, user.id()));
   }
 
   @PostMapping("/{playlistId}/items")
   @ResponseStatus(HttpStatus.CREATED)
   PlaylistItemResponse append(
-      @PathVariable UUID playlistId, @Valid @RequestBody AddItemRequest request) {
-    return PlaylistItemResponse.from(playlists.append(playlistId, request.mediaId()));
+      @PathVariable UUID playlistId,
+      @Valid @RequestBody AddItemRequest request,
+      @AuthenticationPrincipal CurrentUser user) {
+    return PlaylistItemResponse.from(playlists.append(playlistId, request.mediaId(), user.id()));
   }
 
   @PatchMapping("/{playlistId}/items/reorder")
   PlaylistDetail reorder(
-      @PathVariable UUID playlistId, @Valid @RequestBody ReorderRequest request) {
-    return PlaylistDetail.from(playlists.reorder(playlistId, request.itemIds()));
+      @PathVariable UUID playlistId,
+      @Valid @RequestBody ReorderRequest request,
+      @AuthenticationPrincipal CurrentUser user) {
+    return PlaylistDetail.from(playlists.reorder(playlistId, request.itemIds(), user.id()));
   }
 
   @DeleteMapping("/{playlistId}/items/{itemId}")
   @ResponseStatus(HttpStatus.NO_CONTENT)
-  void remove(@PathVariable UUID playlistId, @PathVariable UUID itemId) {
-    playlists.remove(playlistId, itemId);
+  void remove(
+      @PathVariable UUID playlistId,
+      @PathVariable UUID itemId,
+      @AuthenticationPrincipal CurrentUser user) {
+    playlists.remove(playlistId, itemId, user.id());
   }
 
   record CreatePlaylistRequest(@NotBlank @Size(max = 255) String name, String description) {}
