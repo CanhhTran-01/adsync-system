@@ -35,5 +35,17 @@ interface JpaCampaigns extends JpaRepository<CampaignEntity, UUID> {
   Optional<CampaignEntity> lockOwnedForDeletion(
       @Param("campaignId") UUID campaignId, @Param("ownerUserId") UUID ownerUserId);
 
+  @Query(
+      value =
+          """
+          select c.id
+          from campaigns c
+          join campaign_devices t on t.campaign_id = c.id
+          where c.id = :campaignId and t.device_id = :deviceId
+          for key share of c
+          """,
+      nativeQuery = true)
+  Optional<UUID> lockTargetedCampaign(UUID campaignId, UUID deviceId);
+
   record DetailRow(CampaignEntity campaign, UUID deviceId) {}
 }

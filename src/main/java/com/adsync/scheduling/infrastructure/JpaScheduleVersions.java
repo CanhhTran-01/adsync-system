@@ -45,5 +45,18 @@ interface JpaScheduleVersions extends Repository<ScheduleVersionEntity, UUID> {
       nativeQuery = true)
   List<ScheduleVersionEntity> lockReferencingCampaign(@Param("campaignId") UUID campaignId);
 
+  @Query(
+      value =
+          """
+          select e.*
+          from schedule_entries e
+          join schedule_versions v on v.id = e.schedule_version_id
+          where e.id = :entryId and e.device_id = :deviceId
+            and v.status in ('PUBLISHED', 'SUPERSEDED')
+          for key share of e
+          """,
+      nativeQuery = true)
+  Optional<ScheduleEntryEntity> lockPublishedEntry(UUID deviceId, UUID entryId);
+
   record DetailRow(ScheduleVersionEntity version, ScheduleEntryEntity entry) {}
 }

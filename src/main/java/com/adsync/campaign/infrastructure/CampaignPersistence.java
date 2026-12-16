@@ -4,6 +4,7 @@ import com.adsync.campaign.application.Campaigns;
 import com.adsync.campaign.domain.Campaign;
 import com.adsync.campaign.domain.Campaign.Detail;
 import com.adsync.campaign.infrastructure.JpaCampaigns.DetailRow;
+import com.adsync.device.application.PlaybackCampaignTargets;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
@@ -20,7 +21,7 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 @RequiredArgsConstructor
-class CampaignPersistence implements Campaigns {
+class CampaignPersistence implements Campaigns, PlaybackCampaignTargets {
   private final EntityManager entityManager;
   private final JpaCampaigns campaigns;
 
@@ -64,6 +65,11 @@ class CampaignPersistence implements Campaigns {
   public Optional<Campaign> findOwnedForDeletion(UUID campaignId, UUID ownerUserId) {
     // Khóa FOR UPDATE để chặn lượt phát mới tham chiếu campaign trong lúc dọn lịch.
     return campaigns.lockOwnedForDeletion(campaignId, ownerUserId).map(CampaignEntity::toDomain);
+  }
+
+  @Override
+  public boolean includes(UUID campaignId, UUID deviceId) {
+    return campaigns.lockTargetedCampaign(campaignId, deviceId).isPresent();
   }
 
   @Override

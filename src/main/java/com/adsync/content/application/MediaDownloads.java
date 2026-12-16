@@ -19,6 +19,10 @@ public class MediaDownloads {
     readyAsset(mediaId);
   }
 
+  public boolean exists(UUID mediaId) {
+    return assets.findById(mediaId).isPresent();
+  }
+
   public Download sign(UUID mediaId, Duration lifetime) {
     MediaAsset asset = readyAsset(mediaId);
     return new Download(

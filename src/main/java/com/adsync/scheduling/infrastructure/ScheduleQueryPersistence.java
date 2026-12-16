@@ -1,5 +1,7 @@
 package com.adsync.scheduling.infrastructure;
 
+import com.adsync.device.application.PlaybackScheduleEntries;
+import com.adsync.device.domain.PlaybackEvent.ScheduleReference;
 import com.adsync.scheduling.application.ScheduleQueries;
 import com.adsync.scheduling.domain.ScheduleVersion;
 import com.adsync.scheduling.domain.ScheduleVersion.Detail;
@@ -14,8 +16,16 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 @RequiredArgsConstructor
-class ScheduleQueryPersistence implements ScheduleQueries {
+class ScheduleQueryPersistence implements ScheduleQueries, PlaybackScheduleEntries {
   private final JpaScheduleVersions versions;
+
+  @Override
+  public Optional<ScheduleReference> findPublishedEntry(UUID deviceId, UUID entryId) {
+    return versions
+        .lockPublishedEntry(deviceId, entryId)
+        .map(ScheduleEntryEntity::toDomain)
+        .map(entry -> new ScheduleReference(entry.id(), entry.campaignId(), entry.mediaId()));
+  }
 
   @Override
   public Page<ScheduleVersion> listForOwner(UUID ownerId, Pageable page) {

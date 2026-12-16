@@ -98,6 +98,8 @@ class IdentitySecurityConfiguration {
                     .hasRole("ADMIN")
                     .requestMatchers(HttpMethod.POST, "/api/v1/devices/{deviceId}/commands")
                     .hasRole("USER")
+                    .requestMatchers(HttpMethod.GET, "/api/v1/playback-logs")
+                    .hasAnyRole("ADMIN", "USER")
                     .requestMatchers(
                         HttpMethod.GET,
                         "/api/v1/devices",
