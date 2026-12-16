@@ -16,6 +16,9 @@ import com.adsync.campaign.domain.Campaign;
 import com.adsync.campaign.domain.Campaign.Changes;
 import com.adsync.campaign.domain.Campaign.Detail;
 import com.adsync.campaign.domain.Campaign.Details;
+import com.adsync.campaign.domain.Campaign.NameMatch;
+import com.adsync.campaign.domain.Campaign.NameMatch.Candidate;
+import com.adsync.campaign.domain.Campaign.NameMatch.MatchStatus;
 import com.adsync.campaign.domain.Campaign.Status;
 import com.adsync.common.error.AppException;
 import com.adsync.common.error.ErrorCode;
@@ -130,6 +133,45 @@ class CampaignServiceTest {
     var page = PageRequest.of(0, 20);
 
     assertThatThrownBy(() -> service.list(admin, page))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
+    verifyNoInteractions(campaigns);
+  }
+
+  @Test
+  void matchesOwnedNamesInRequestOrderAndKeepsAmbiguousCandidates() {
+    var firstSummer = new Candidate(UUID.randomUUID(), "Mùa Hè", START, END);
+    var secondSummer = new Candidate(UUID.randomUUID(), "MÙA HÈ", END, END.plusSeconds(3600));
+    var tet = new Candidate(UUID.randomUUID(), "Tết Vui", START, END);
+    var lookupNames = List.of("mùa hè", "tết vui", "tet vui");
+    when(campaigns.findByNormalizedNamesForOwner(user.id(), lookupNames))
+        .thenReturn(List.of(tet, firstSummer, secondSummer));
+
+    var matches =
+        service.matchOwnedNames(user, List.of(" Mùa Hè ", "TẾT VUI", "mùa hè", "Tet Vui"));
+
+    assertThat(matches)
+        .containsExactly(
+            new NameMatch("Mùa Hè", List.of(firstSummer, secondSummer)),
+            new NameMatch("TẾT VUI", List.of(tet)),
+            new NameMatch("Tet Vui", List.of()))
+        .extracting(NameMatch::status)
+        .containsExactly(MatchStatus.AMBIGUOUS, MatchStatus.MATCHED, MatchStatus.NOT_FOUND);
+    verify(campaigns).findByNormalizedNamesForOwner(user.id(), lookupNames);
+  }
+
+  @Test
+  void skipsCampaignLookupWhenThereAreNoNames() {
+    assertThat(service.matchOwnedNames(user, List.of(" "))).isEmpty();
+    verifyNoInteractions(campaigns);
+  }
+
+  @Test
+  void adminCannotMatchCampaignNames() {
+    var admin = new CurrentUser(UUID.randomUUID(), "admin@example.test", "Admin", Role.ADMIN);
+
+    assertThatThrownBy(() -> service.matchOwnedNames(admin, List.of("Tết Vui")))
         .isInstanceOfSatisfying(
             AppException.class,
             error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));

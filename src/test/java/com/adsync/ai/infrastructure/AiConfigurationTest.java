@@ -2,8 +2,10 @@ package com.adsync.ai.infrastructure;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.google.genai.Client;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.time.Duration;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -27,6 +29,8 @@ import org.springframework.ai.model.tool.autoconfigure.ToolCallingAutoConfigurat
 import org.springframework.ai.ollama.OllamaChatModel;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.env.YamlPropertySourceLoader;
+import org.springframework.boot.http.client.HttpClientSettings;
+import org.springframework.boot.http.client.autoconfigure.HttpClientAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.core.io.ClassPathResource;
@@ -38,6 +42,7 @@ class AiConfigurationTest {
           .withUserConfiguration(AiConfiguration.class)
           .withConfiguration(
               AutoConfigurations.of(
+                  HttpClientAutoConfiguration.class,
                   ChatClientAutoConfiguration.class,
                   ToolCallingAutoConfiguration.class,
                   OllamaApiAutoConfiguration.class,
@@ -94,6 +99,18 @@ class AiConfigurationTest {
                     .hasFailed()
                     .getFailure()
                     .hasMessageContaining("Set " + requiredKey));
+  }
+
+  @Test
+  void usesTheConfiguredHttpTimeoutForGeminiSdk() {
+    contextRunner
+        .withPropertyValues("ADSYNC_AI_PROVIDER=google-genai", "GEMINI_API_KEY=test-key")
+        .run(
+            context -> {
+              assertThat(context).hasSingleBean(Client.class).hasBean("adsyncGeminiClient");
+              assertThat(context.getBean(HttpClientSettings.class).readTimeout())
+                  .isEqualTo(Duration.ofMinutes(5));
+            });
   }
 
   @Test

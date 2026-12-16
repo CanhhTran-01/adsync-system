@@ -81,7 +81,13 @@ public enum ErrorCode {
       "Schedule command exceeds the MQTT payload limit",
       HttpStatus.CONTENT_TOO_LARGE),
   DEVICE_COMMAND_NOT_FOUND(
-      "DEVICE_COMMAND_NOT_FOUND", "Device command was not found", HttpStatus.NOT_FOUND);
+      "DEVICE_COMMAND_NOT_FOUND", "Device command was not found", HttpStatus.NOT_FOUND),
+  AI_INVALID_RESPONSE(
+      "AI_INVALID_RESPONSE", "AI returned an unusable response", HttpStatus.BAD_GATEWAY),
+  AI_PROVIDER_UNAVAILABLE(
+      "AI_PROVIDER_UNAVAILABLE", "AI provider is unavailable", HttpStatus.SERVICE_UNAVAILABLE),
+  AI_PREVIEW_FAILED(
+      "AI_PREVIEW_FAILED", "AI scheduling preview failed", HttpStatus.INTERNAL_SERVER_ERROR);
 
   private final String code;
   private final String message;

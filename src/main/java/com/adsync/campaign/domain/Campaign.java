@@ -50,6 +50,28 @@ public record Campaign(
     }
   }
 
+  public record NameMatch(String requestedName, List<Candidate> candidates) {
+    public NameMatch {
+      candidates = List.copyOf(candidates);
+    }
+
+    public MatchStatus status() {
+      return switch (candidates.size()) {
+        case 0 -> MatchStatus.NOT_FOUND;
+        case 1 -> MatchStatus.MATCHED;
+        default -> MatchStatus.AMBIGUOUS;
+      };
+    }
+
+    public record Candidate(UUID id, String name, Instant startAt, Instant endAt) {}
+
+    public enum MatchStatus {
+      MATCHED,
+      NOT_FOUND,
+      AMBIGUOUS
+    }
+  }
+
   public enum Status {
     DRAFT
   }

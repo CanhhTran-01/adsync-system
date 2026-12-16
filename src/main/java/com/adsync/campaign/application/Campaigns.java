@@ -2,6 +2,7 @@ package com.adsync.campaign.application;
 
 import com.adsync.campaign.domain.Campaign;
 import com.adsync.campaign.domain.Campaign.Detail;
+import com.adsync.campaign.domain.Campaign.NameMatch.Candidate;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -13,6 +14,8 @@ public interface Campaigns {
   void create(Campaign campaign);
 
   Page<Campaign> listForOwner(UUID ownerUserId, Pageable page);
+
+  List<Candidate> findByNormalizedNamesForOwner(UUID ownerUserId, List<String> normalizedNames);
 
   Optional<Detail> findDetailForOwner(UUID campaignId, UUID ownerUserId);
 

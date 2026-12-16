@@ -1,9 +1,12 @@
 package com.adsync.campaign.application;
 
+import static java.util.stream.Collectors.groupingBy;
+
 import com.adsync.campaign.domain.Campaign;
 import com.adsync.campaign.domain.Campaign.Changes;
 import com.adsync.campaign.domain.Campaign.Detail;
 import com.adsync.campaign.domain.Campaign.Details;
+import com.adsync.campaign.domain.Campaign.NameMatch;
 import com.adsync.campaign.domain.Campaign.Status;
 import com.adsync.common.error.AppException;
 import com.adsync.common.error.ErrorCode;
@@ -13,7 +16,9 @@ import com.adsync.identity.application.CurrentUser;
 import com.adsync.identity.domain.UserAccount.Role;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -45,6 +50,33 @@ public class CampaignService {
   public Page<Campaign> list(CurrentUser user, Pageable page) {
     requireUser(user);
     return campaigns.listForOwner(user.id(), page);
+  }
+
+  @Transactional(readOnly = true)
+  public List<NameMatch> matchOwnedNames(CurrentUser user, List<String> names) {
+    requireUser(user);
+    // Giữ thứ tự tên được nhắc và chỉ tra tên lặp một lần.
+    var requestedNames = new LinkedHashMap<String, String>();
+    for (var name : names) {
+      var trimmed = name.strip();
+      if (!trimmed.isEmpty()) {
+        requestedNames.putIfAbsent(normalizeName(trimmed), trimmed);
+      }
+    }
+    if (requestedNames.isEmpty()) {
+      return List.of();
+    }
+
+    var candidates =
+        campaigns
+            .findByNormalizedNamesForOwner(user.id(), List.copyOf(requestedNames.keySet()))
+            .stream()
+            .collect(groupingBy(candidate -> normalizeName(candidate.name())));
+    return requestedNames.entrySet().stream()
+        .map(
+            name ->
+                new NameMatch(name.getValue(), candidates.getOrDefault(name.getKey(), List.of())))
+        .toList();
   }
 
   @Transactional(readOnly = true)
@@ -130,6 +162,10 @@ public class CampaignService {
     if (user.role() != Role.USER) {
       throw new AppException(ErrorCode.FORBIDDEN);
     }
+  }
+
+  private static String normalizeName(String name) {
+    return name.toLowerCase(Locale.ROOT);
   }
 
   private static Details normalize(Details details) {

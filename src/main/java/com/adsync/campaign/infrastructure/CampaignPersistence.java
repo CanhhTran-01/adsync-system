@@ -3,6 +3,7 @@ package com.adsync.campaign.infrastructure;
 import com.adsync.campaign.application.Campaigns;
 import com.adsync.campaign.domain.Campaign;
 import com.adsync.campaign.domain.Campaign.Detail;
+import com.adsync.campaign.domain.Campaign.NameMatch.Candidate;
 import com.adsync.campaign.infrastructure.JpaCampaigns.DetailRow;
 import com.adsync.device.application.PlaybackCampaignTargets;
 import jakarta.persistence.EntityManager;
@@ -33,6 +34,12 @@ class CampaignPersistence implements Campaigns, PlaybackCampaignTargets {
   @Override
   public Page<Campaign> listForOwner(UUID ownerUserId, Pageable page) {
     return campaigns.findAllByOwnerUserId(ownerUserId, page).map(CampaignEntity::toDomain);
+  }
+
+  @Override
+  public List<Candidate> findByNormalizedNamesForOwner(
+      UUID ownerUserId, List<String> normalizedNames) {
+    return campaigns.findNameMatches(ownerUserId, normalizedNames);
   }
 
   @Override

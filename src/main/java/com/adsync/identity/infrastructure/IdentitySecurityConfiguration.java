@@ -80,6 +80,7 @@ class IdentitySecurityConfiguration {
                     .hasRole("USER")
                     .requestMatchers(
                         HttpMethod.POST,
+                        "/api/v1/ai/scheduling/preview",
                         "/api/v1/schedules/optimize",
                         "/api/v1/schedules/{scheduleVersionId}/approve",
                         "/api/v1/schedules/{scheduleVersionId}/publish")

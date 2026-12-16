@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import com.adsync.campaign.domain.Campaign;
 import com.adsync.campaign.domain.Campaign.Detail;
 import com.adsync.campaign.domain.Campaign.Details;
+import com.adsync.campaign.domain.Campaign.NameMatch.Candidate;
 import com.adsync.campaign.domain.Campaign.Status;
 import com.adsync.campaign.infrastructure.JpaCampaigns.DetailRow;
 import jakarta.persistence.EntityManager;
@@ -52,6 +53,19 @@ class CampaignPersistenceTest {
 
     assertThat(result.getContent()).containsExactly(campaign);
     assertThat(result.getTotalElements()).isEqualTo(4);
+  }
+
+  @Test
+  void passesTheOwnerAndRequestedNamesToTheCampaignLookup() {
+    var persistence = new CampaignPersistence(entityManager, campaigns);
+    var ownerId = UUID.randomUUID();
+    var names = List.of("tết vui");
+    var candidate = new Candidate(campaignId, "Tết Vui", UPDATED_AT, UPDATED_AT.plusSeconds(60));
+    when(campaigns.findNameMatches(ownerId, names)).thenReturn(List.of(candidate));
+
+    assertThat(persistence.findByNormalizedNamesForOwner(ownerId, names))
+        .containsExactly(candidate);
+    verify(campaigns).findNameMatches(ownerId, names);
   }
 
   @Test

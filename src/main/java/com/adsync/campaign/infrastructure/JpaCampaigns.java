@@ -1,5 +1,6 @@
 package com.adsync.campaign.infrastructure;
 
+import com.adsync.campaign.domain.Campaign.NameMatch.Candidate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -11,6 +12,17 @@ import org.springframework.data.repository.query.Param;
 
 interface JpaCampaigns extends JpaRepository<CampaignEntity, UUID> {
   Page<CampaignEntity> findAllByOwnerUserId(UUID ownerUserId, Pageable page);
+
+  @Query(
+      """
+      select new com.adsync.campaign.domain.Campaign$NameMatch$Candidate(c.id, c.name, c.startAt, c.endAt)
+      from CampaignEntity c
+      where c.ownerUserId = :ownerUserId and lower(c.name) in :normalizedNames
+      order by c.startAt, c.id
+      """)
+  List<Candidate> findNameMatches(
+      @Param("ownerUserId") UUID ownerUserId,
+      @Param("normalizedNames") List<String> normalizedNames);
 
   @Query(
       """

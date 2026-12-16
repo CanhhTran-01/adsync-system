@@ -1,7 +1,12 @@
 package com.adsync.ai.infrastructure;
 
+import com.google.genai.Client;
+import com.google.genai.types.HttpOptions;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.http.client.HttpClientSettings;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
@@ -12,6 +17,18 @@ class AiConfiguration {
   @Bean
   ChatClient adsyncChatClient(ChatClient.Builder builder) {
     return builder.build();
+  }
+
+  @Bean
+  @ConditionalOnProperty(name = "spring.ai.model.chat", havingValue = "google-genai")
+  Client adsyncGeminiClient(
+      @Value("${spring.ai.google.genai.api-key}") String apiKey, HttpClientSettings httpSettings) {
+    // Gemini dùng SDK riêng, nên áp dụng cùng thời hạn của các HTTP client Spring.
+    var httpOptions =
+        HttpOptions.builder()
+            .timeout(Math.toIntExact(httpSettings.readTimeout().toMillis()))
+            .build();
+    return Client.builder().apiKey(apiKey).vertexAI(false).httpOptions(httpOptions).build();
   }
 
   @Bean

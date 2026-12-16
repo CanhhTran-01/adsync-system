@@ -6,6 +6,12 @@ spring:
     name: adsync-system
   config:
     import: "optional:file:.env[.properties]"
+  mvc:
+    async:
+      request-timeout: 15m
+  http:
+    clients:
+      read-timeout: 5m
   ai:
     model:
       chat: "${ADSYNC_AI_PROVIDER:ollama}"
@@ -17,6 +23,7 @@ spring:
         pull-model-strategy: never
       chat:
         model: "${ADSYNC_OLLAMA_MODEL:qwen3.5:4b}"
+        think: false
     google:
       genai:
         api-key: "${GEMINI_API_KEY:}"
