@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
+import { ApiRequestError } from "../../api/request";
 import { useApiAction } from "../../api/useApiAction";
 import type { ActionAccess } from "../../api/useApiAction";
 import { Dialog } from "../../components/Dialog";
-import { PanelSkeleton } from "../../components/PanelFeedback";
-import { requestSchedulingPreview } from "./aiPreviewApi";
-import type { PreviewStep, PreviewUpdate, SchedulingPreview } from "./aiPreviewApi";
+import { PanelFeedback, PanelSkeleton } from "../../components/PanelFeedback";
+import { requestDraftExplanation, requestSchedulingPreview } from "./scheduleAiApi";
+import type { PreviewStep, PreviewUpdate, SchedulingPreview } from "./scheduleAiApi";
 import { scheduleError } from "./api";
 import type { ScheduleDetail } from "./api";
 import { ScheduleOptimizer } from "./ScheduleOptimizer";
@@ -24,8 +25,11 @@ export function ScheduleTools({ onCreated, ...access }: ActionAccess & {
   const [text, setText] = useState("");
   const [steps, setSteps] = useState<Steps>({});
   const [preview, setPreview] = useState<SchedulingPreview>();
+  const [draft, setDraft] = useState<Pick<ScheduleDetail, "scheduleVersionId" | "versionNumber">>();
+  const [explanation, setExplanation] = useState("");
   const [attempt, setAttempt] = useState(0);
   const action = useApiAction(access);
+  const commentary = useApiAction(access);
 
   function handleUpdate(update: PreviewUpdate) {
     if (update.type === "preview") {
@@ -45,6 +49,7 @@ export function ScheduleTools({ onCreated, ...access }: ActionAccess & {
     event.preventDefault();
     if (!text.trim() || action.busy) return;
     setDialog(undefined);
+    dismissExplanation();
     setPreview(undefined);
     setSteps({ campaigns: { status: "started", text: "" } });
     setAttempt((count) => count + 1);
@@ -58,7 +63,20 @@ export function ScheduleTools({ onCreated, ...access }: ActionAccess & {
     setSteps({});
     setPreview(undefined);
     setDialog(undefined);
+    setDraft({ scheduleVersionId: created.scheduleVersionId, versionNumber: created.versionNumber });
     onCreated(created);
+    explainDraft(created.scheduleVersionId);
+  }
+
+  function explainDraft(draftId: string) {
+    setExplanation("");
+    void commentary.run((signal) => requestDraftExplanation(access.accessToken, draftId, signal, setExplanation),
+      setExplanation, draftExplanationError);
+  }
+
+  function dismissExplanation() {
+    commentary.cancel();
+    setDraft(undefined);
   }
 
   return <>
@@ -85,6 +103,16 @@ export function ScheduleTools({ onCreated, ...access }: ActionAccess & {
           onClick={() => setDialog("confirm")}>Xem và xác nhận</button>}
       </div>
     </section>}
+    {draft && <section className="operations-panel schedule-ai-preview" aria-label="Giải thích bản nháp Timefold">
+      <div className="operations-actions schedule-explanation-header">
+        <h2>Giải thích bản nháp phiên bản {draft.versionNumber}</h2>
+        <button className="media-button" type="button" onClick={dismissExplanation}>Đóng</button>
+      </div>
+      {commentary.busy && !explanation && <PanelSkeleton label="Đang giải thích bản nháp" lines={2} />}
+      {explanation && <p className="schedule-ai-comment" aria-busy={commentary.busy}>{explanation}</p>}
+      {commentary.failure && <PanelFeedback message={commentary.failure.message}
+        retry={() => explainDraft(draft.scheduleVersionId)} />}
+    </section>}
     {dialog === "request" && <Dialog title="Lập lịch bằng AI" onDismiss={() => setDialog(undefined)}>
       <form className="schedule-optimize" onSubmit={requestPreview}>
         <div className="identity-field">
@@ -100,10 +128,18 @@ export function ScheduleTools({ onCreated, ...access }: ActionAccess & {
       </form>
     </Dialog>}
     {dialog === "manual" && <ScheduleOptimizer {...access} onDismiss={() => setDialog(undefined)}
-      onCreated={(created) => { setDialog(undefined); onCreated(created); }} />}
+      onCreated={(created) => { setDialog(undefined); dismissExplanation(); onCreated(created); }} />}
     {dialog === "confirm" && preview && <ScheduleOptimizer {...access} preview={preview}
       onDismiss={() => setDialog(undefined)} onCreated={finishAiDraft} />}
   </>;
+}
+
+function draftExplanationError(error: unknown) {
+  const fallback = "Không tải được lời giải thích cho bản nháp. Hãy thử lại.";
+  if (error instanceof ApiRequestError && (error.code === "AI_INVALID_RESPONSE" || error.code === "AI_STREAM_INTERRUPTED")) {
+    return fallback;
+  }
+  return scheduleError(error, fallback);
 }
 
 function ProgressStep({ name, step, busy }: { name: PreviewStep; step: Step; busy: boolean }) {

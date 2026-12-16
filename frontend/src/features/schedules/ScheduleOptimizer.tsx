@@ -8,7 +8,7 @@ import { PanelFeedback, PanelSkeleton } from "../../components/PanelFeedback";
 import { campaignErrorMessage, requestCampaigns } from "../campaigns/api";
 import { localDateTime } from "../campaigns/campaignForm";
 import { PlaylistPager } from "../playlists/PlaylistPager";
-import type { CampaignMatch, SchedulingPreview } from "./aiPreviewApi";
+import type { CampaignMatch, SchedulingPreview } from "./scheduleAiApi";
 import { optimizeSchedule, scheduleError } from "./api";
 import type { ScheduleDetail } from "./api";
 import { parseScheduleForm } from "./scheduleForm";
