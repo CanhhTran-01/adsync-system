@@ -8,7 +8,6 @@ import jakarta.validation.constraints.Size;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.codec.ServerSentEvent;
@@ -29,11 +28,7 @@ class AiSchedulingPreviewController {
   ResponseEntity<Flux<ServerSentEvent<Object>>> preview(
       @AuthenticationPrincipal CurrentUser user, @Valid @RequestBody PreviewRequest request) {
     var referenceTime = ZonedDateTime.now(request.timeZone());
-    return ResponseEntity.ok()
-        .contentType(MediaType.TEXT_EVENT_STREAM)
-        .cacheControl(CacheControl.noStore())
-        .header("X-Accel-Buffering", "no")
-        .body(previews.open(user, request.text(), referenceTime));
+    return AiServerEvents.response(previews.open(user, request.text(), referenceTime));
   }
 
   record PreviewRequest(@NotBlank @Size(max = 2000) String text, @NotNull ZoneId timeZone) {}

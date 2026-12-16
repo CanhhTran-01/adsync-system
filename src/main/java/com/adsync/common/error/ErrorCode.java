@@ -87,7 +87,9 @@ public enum ErrorCode {
   AI_PROVIDER_UNAVAILABLE(
       "AI_PROVIDER_UNAVAILABLE", "AI provider is unavailable", HttpStatus.SERVICE_UNAVAILABLE),
   AI_PREVIEW_FAILED(
-      "AI_PREVIEW_FAILED", "AI scheduling preview failed", HttpStatus.INTERNAL_SERVER_ERROR);
+      "AI_PREVIEW_FAILED", "AI scheduling preview failed", HttpStatus.INTERNAL_SERVER_ERROR),
+  AI_EXPLANATION_FAILED(
+      "AI_EXPLANATION_FAILED", "AI schedule explanation failed", HttpStatus.INTERNAL_SERVER_ERROR);
 
   private final String code;
   private final String message;
