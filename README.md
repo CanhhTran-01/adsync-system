@@ -55,7 +55,7 @@ By default the local backend generates a signing key each time it starts, so res
 
 Install FFmpeg and FFprobe on the backend host. Put both executables on `PATH`, or set `ADSYNC_FFMPEG_PATH` and `ADSYNC_FFPROBE_PATH` in `.env` to their executable paths. Use forward slashes in Windows paths, for example `D:/tools/ffmpeg/bin/ffmpeg.exe`.
 
-With PostgreSQL and MinIO running, use the administrator token from the sign-in example. The first upload creates the private `adsync-media` bucket if needed.
+With PostgreSQL and MinIO running, sign in as a `USER` and use that login response for `$login`. An administrator can create a user from the **Tài khoản** page. The first upload creates the private `adsync-media` bucket if needed.
 
 ```powershell
 $headers = @{ Authorization = "Bearer $($login.accessToken)" }
@@ -65,13 +65,13 @@ Invoke-RestMethod -Uri 'http://localhost:8083/api/v1/media?processingStatus=READ
     -Headers $headers
 ```
 
-An upload returns `201 Created` with a `mediaId`, `processingStatus: READY`, checksum and metadata. Use `GET /api/v1/media/{mediaId}` to look it up. Both `ADMIN` and `USER` can browse metadata. The list supports `mediaType`, `processingStatus` and `keyword` filters.
+An upload returns `201 Created` with a `mediaId`, `processingStatus: READY`, checksum and metadata. Use `GET /api/v1/media/{mediaId}` to look it up. A `USER` sees their own files. An `ADMIN` can browse all media metadata and see who uploaded each file. The list supports `mediaType`, `processingStatus` and `keyword` filters.
 
 The allowlist covers JPEG, PNG, MP4 with a video track, MP3 and WAV. Images and videos get JPEG thumbnails. The defaults allow 50 MB per file and 51 MB per multipart request. To change them, set `ADSYNC_MEDIA_MAX_FILE_SIZE` and `ADSYNC_MEDIA_MAX_REQUEST_SIZE`, leaving room for multipart headers.
 
 ## Create a playlist
 
-Use the administrator token from the sign-in example and at least one `READY` media asset.
+Use a `USER` token and at least one `READY` media asset uploaded by that account.
 
 ```powershell
 $api = 'http://localhost:8083/api/v1'
@@ -85,11 +85,11 @@ Invoke-RestMethod -Method Post -Uri "$playlistUrl/items" -Headers $headers `
 Invoke-RestMethod -Uri $playlistUrl -Headers $headers
 ```
 
-Signed-in users can list playlists at `GET /api/v1/playlists?page=0&size=20` and open details. Details include the `playlist` metadata and its ordered `items`. Administrators can append `READY` media, remove a playlist item, or send all current `itemIds` in the desired order to `PATCH /api/v1/playlists/{playlistId}/items/reorder`. Positions start at 1 and remain contiguous after a removal. Reusing media creates a separate playlist item each time.
+A `USER` can list their own playlists at `GET /api/v1/playlists?page=0&size=20` and open details. Details include the `playlist` metadata and its ordered `items`. Owners can append their own `READY` media, remove a playlist item, or send all current `itemIds` in the desired order to `PATCH /api/v1/playlists/{playlistId}/items/reorder`. Positions start at 1 and remain contiguous after a removal. Reusing media creates a separate playlist item each time.
 
 ## Create a campaign draft
 
-Sign in as a `USER` and use that login response for `$login`. Use a playlist that an administrator has already created. The backend takes ownership from the signed-in account.
+Sign in as a `USER`, use that login response for `$login`, and choose a playlist you created. The backend takes ownership from the signed-in account. Existing campaigns linked to an administrator-created playlist can retain and schedule that playlist.
 
 ```powershell
 $api = 'http://localhost:8083/api/v1'
@@ -214,7 +214,7 @@ npm.cmd run dev
 
 Open the URL printed by Vite, typically `http://localhost:5173`. During development, Vite forwards `/api` requests to Spring Boot on port `8083`. In `frontend/`, run `npm.cmd run build` to type-check the source and build the frontend to `dist/`. On macOS or Linux, use `npm` in place of `npm.cmd`.
 
-With the backend running, sign in through the web app using the configured admin account. The media library supports filename search, type and status filters, pagination, and metadata details. Administrators can upload from **Tải tệp lên**. Use **Tài khoản** to see the current profile or sign out. The remember option keeps the session when reloading the current tab. Signing out clears the saved session in that tab.
+With the backend running, sign in through the web app using the configured admin account. The media library supports filename search, type and status filters, pagination, and metadata details. Administrators can view the full library and its uploaders. Sign in as a `USER` to upload and browse your own files. Use **Tài khoản** to see the current profile or sign out. The remember option keeps the session when reloading the current tab. Signing out clears the saved session in that tab.
 
 Open **Thiết bị** to manage the device workflow. Administrators use **Thêm thiết bị**, **Gán thiết bị** and **Cấp token** in the catalog. Users see the devices assigned to them in **Thiết bị của tôi**. On an online device, choose **Phát**, select a ready image or video, and wait for the device acknowledgement.
 
@@ -224,7 +224,7 @@ Open **Nhật ký phát** to browse playback results. Choose a device or enter a
 
 Administrators can open **Tài khoản** and select **Tạo tài khoản người dùng**, then assign a device from **Thiết bị**. Sign in as that user to create a campaign and choose its target devices. Open **Lịch phát**, select **Tạo lịch bằng Timefold**, choose campaigns and a time window, and review the draft. Select **Duyệt lịch**, choose **Gửi lịch đến thiết bị**, and confirm the action. The **Xác nhận từ thiết bị** section shows each command's ACK status. For an existing published version, select **Xem lệnh đã gửi** to recover its command list.
 
-Open **Playlist** to browse playlists and see the playback order. Administrators can create playlists, add ready media, and remove items. Reorder by dragging the handle or using the up and down buttons, then select **Lưu thứ tự** to save the new order.
+As a `USER`, open **Playlist** to create playlists, add your own ready media, and remove items. Reorder by dragging the handle or using the up and down buttons, then select **Lưu thứ tự** to save the new order.
 
 ## Planned AI workflows
 

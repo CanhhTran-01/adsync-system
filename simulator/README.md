@@ -6,7 +6,7 @@ Simulator chạy trên trình duyệt và nhận lệnh MQTT `PLAY` và `PUBLISH
 
 1. Bật [Mosquitto Dynamic Security và worker cấp tài khoản](../README.md#run-mosquitto-with-dynamic-security-for-development), rồi khởi động Spring Boot. Địa chỉ mặc định là `ws://127.0.0.1:9002/mqtt`. Nếu đã đổi `MQTT_WS_PORT`, mở mục **Địa chỉ broker** để sửa cổng.
 2. Trong AdSync, ADMIN mở **Thiết bị**, thêm thiết bị, bấm **Gán thiết bị** và nhập email của một tài khoản USER đang hoạt động. Bấm **Cấp token** và sao chép token trước khi đóng hộp thoại.
-3. ADMIN tải một ảnh hoặc video MP4 mã hóa H.264 lên thư viện và đợi media chuyển sang `READY`.
+3. USER được gán thiết bị tải một ảnh hoặc video MP4 mã hóa H.264 lên thư viện của mình và đợi media chuyển sang `READY`.
 
 ## Chạy demo
 
