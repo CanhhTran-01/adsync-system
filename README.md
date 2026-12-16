@@ -231,7 +231,6 @@ As a `USER`, open **Playlist** to create playlists, add your own ready media, an
 1. **AI-assisted scheduling.** Interpret a Vietnamese request, confirm the campaign and time window, and use Timefold to create a draft for review. The user approves the draft and confirms publication.
 2. **AI operations summary.** Summarize device status, schedule acknowledgements, and playback on demand. Generate an end-of-day summary for accounts that have not requested one that day.
 3. **AI campaign playback reconciliation.** Explain the campaign target, planned and completed playbacks, remaining playbacks, and notable differences by device.
-4. **AI time-slot analysis.** Answer time-window questions, show planned and completed playbacks by hour, and explain notable differences, with optional device filtering.
 
 Spring Boot controls each workflow, checks account permissions, and calculates metrics. Local Ollama handles language input and explains the results.
 
