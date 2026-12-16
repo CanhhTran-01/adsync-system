@@ -176,6 +176,10 @@ As `ADMIN`, add a device to the catalog with `POST /api/v1/devices/catalog` and 
 
 The device receives `commandId`, `deviceId`, `issuedAt`, `expiresAt` and a `payload` with `mediaId`, `downloadUrl`, `checksumSha256` and `mediaType`. Download over HTTP, verify SHA-256 before playback, respect `expiresAt`, and deduplicate by `commandId`. A retry has the same `commandId` and a fresh download URL. Send a non-retained application ACK with `commandId`, `deviceId` and `status` to `adsync/devices/{deviceId}/acknowledgements` at QoS 1. Use `SUCCEEDED` when the player has started playback or `FAILED` when playback could not start. When receiving a duplicate, resubmit the previous result. The backend reports `ACKNOWLEDGED` on `SUCCEEDED`. It sends at most three times and closes unconfirmed commands after the retry window or expiry.
 
+Submit playback results with `POST /api/v1/devices/{deviceId}/playback-events` and the same device Bearer token. Send 1–100 events in an `events` array. Each event has an `eventId`, `startedAt`, `endedAt`, and `result`, plus optional `mediaId`, `campaignId`, and `scheduleEntryId`. Preserve each event UUID when retrying. The backend returns `200 OK` with `inserted` and `duplicates` counts and preserves events it has already stored.
+
+Use a signed-in account's access token to list playback logs at `GET /api/v1/playback-logs?page=0&size=20`. An `ADMIN` sees all results. A `USER` sees logs from devices assigned to their account. Filter by `deviceId` or an ISO-8601 window on the playback start time with `from` (inclusive) and `to` (exclusive). Results are newest first.
+
 `PLAY` supports ready media, including short MP4 videos. The device player supplies codec support. The backend supplies the original uploaded file through a temporary URL.
 
 On upgrade, Flyway preserves devices that were assigned and approved, along with their MQTT configuration and device tokens. Catalog devices with a pending or rejected request become unassigned and can be assigned by an administrator.
@@ -212,7 +216,22 @@ With the backend running, sign in through the web app using the configured admin
 
 Open **Thiết bị** to manage the device workflow. Administrators use **Thêm thiết bị**, **Gán thiết bị** and **Cấp token** in the catalog. Users see the devices assigned to them in **Thiết bị của tôi**. On an online device, choose **Phát**, select a ready image or video, and wait for the device acknowledgement.
 
+Open **Nhật ký phát** to browse playback results. Choose a device or enter a range of playback start times, then select **Áp dụng**. The page shows times in the browser's local time zone and follows the signed-in account's device permissions.
+
+**Tổng quan** shows device status and recent playback. **Báo cáo** counts recorded playback starts for today, the last 7 days, or the last 30 days, with an optional device filter.
+
+Administrators can open **Tài khoản** and select **Tạo tài khoản người dùng**, then assign a device from **Thiết bị**. Sign in as that user to create a campaign and choose its target devices. Open **Lịch phát**, select **Tạo lịch bằng Timefold**, choose campaigns and a time window, and review the draft. Select **Duyệt lịch**, choose **Gửi lịch đến thiết bị**, and confirm the action. The **Xác nhận từ thiết bị** section shows each command's ACK status. For an existing published version, select **Xem lệnh đã gửi** to recover its command list.
+
 Open **Playlist** to browse playlists and see the playback order. Administrators can create playlists, add ready media, and remove items. Reorder by dragging the handle or using the up and down buttons, then select **Lưu thứ tự** to save the new order.
+
+## Planned AI workflows
+
+1. **AI-assisted scheduling.** Interpret a Vietnamese request, confirm the campaign and time window, and use Timefold to create a draft for review. The user approves the draft and confirms publication.
+2. **AI operations summary.** Summarize device status, schedule acknowledgements, and playback on demand. Generate an end-of-day summary for accounts that have not requested one that day.
+3. **AI campaign playback reconciliation.** Explain the campaign target, planned and completed playbacks, remaining playbacks, and notable differences by device.
+4. **AI time-slot analysis.** Answer time-window questions, show planned and completed playbacks by hour, and explain notable differences, with optional device filtering.
+
+Spring Boot controls each workflow, checks account permissions, and calculates metrics. Local Ollama handles language input and explains the results.
 
 ## Format Java
 
