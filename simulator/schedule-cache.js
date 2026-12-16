@@ -1,4 +1,5 @@
 import { downloadError, fetchMedia, isUuid, PlaybackError, validMedia, verifyChecksum } from "./media.js";
+import { openDeviceDirectory, writeAtomicFile } from "./device-files.js";
 
 const manifestName = "schedule.json";
 const utcTimestamp = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?Z$/;
@@ -84,9 +85,7 @@ export class ScheduleCache {
     if (!this.storage?.getDirectory || !this.locks?.request) {
       throw new PlaybackError("CACHE_UNAVAILABLE", "Mở Simulator qua localhost hoặc HTTPS bằng trình duyệt hỗ trợ OPFS.");
     }
-    const root = await this.storage.getDirectory();
-    const devices = await root.getDirectoryHandle("adsync-simulator", { create: true });
-    return devices.getDirectoryHandle(this.deviceId, { create: true });
+    return openDeviceDirectory(this.storage, this.deviceId);
   }
 
   async #withDeviceDirectory(signal, action) {
@@ -167,14 +166,8 @@ async function downloadToCache(entry, filename, media, temporary, signal) {
 }
 
 async function writeFile(file, data, signal, expiresAt = Infinity) {
-  const writable = await file.createWritable();
-  try {
-    await writable.write(data);
+  await writeAtomicFile(file, data, () => {
     signal.throwIfAborted();
     if (Date.now() >= expiresAt) throw new DOMException("Lệnh đã hết hạn.", "TimeoutError");
-    await writable.close();
-  } catch (error) {
-    await writable.abort().catch(() => {});
-    throw error;
-  }
+  });
 }

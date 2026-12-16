@@ -22,4 +22,12 @@ Simulator chạy trên trình duyệt và nhận lệnh MQTT `PLAY` và `PUBLISH
 
 Mỗi thiết bị có một thư mục OPFS riêng cho lịch đang áp dụng và media đã xác minh. URL tải tạm thời chỉ dùng trong quá trình nhận lịch. Lệnh `PLAY` thủ công vẫn tải media trực tiếp và có thể chạy đến khi lượt phát theo lịch tiếp theo bắt đầu.
 
+## Đồng bộ nhật ký phát
+
+Simulator lưu từng lượt phát và `eventId` của lượt đó trong OPFS của thiết bị. Nhật ký có thời điểm bắt đầu, kết thúc và kết quả `COMPLETED`, `FAILED` hoặc `INTERRUPTED`. Media theo lịch hoàn tất khi phát hết hoặc chạy đến cuối khung giờ. Ảnh phát tay hoàn tất khi chuyển sang nội dung khác. Nếu khôi phục một lượt đang dở sau khi trình duyệt đóng đột ngột, Simulator ghi `INTERRUPTED` với thời điểm cuối cùng đã lưu.
+
+Simulator gửi tối đa 100 lượt mỗi lô đến `POST /api/v1/devices/{deviceId}/playback-events` bằng token của thiết bị. Nó giữ lại tệp khi gửi lỗi hoặc chưa có xác nhận đầy đủ, rồi gửi lại với cùng `eventId`. Nếu API trả về lỗi token, hãy kết nối lại bằng token hợp lệ để tiếp tục đồng bộ.
+
+Để thử offline, áp dụng lịch có hai lượt sắp tới, ngắt mạng trong khi tab đang mở, rồi đợi các lượt kết thúc. Kết nối lại và kiểm tra thông báo **Đã đồng bộ … lượt phát** trong mục **Hoạt động**. Có thể xem thư mục `playback-events` của thiết bị trong OPFS trước khi kết nối lại.
+
 Thư viện Eclipse Paho JavaScript 1.1.0 và giấy phép đi kèm nằm trong `vendor/`. Chạy unit test bằng `node --test simulator/*.test.js` từ thư mục gốc.

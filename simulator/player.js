@@ -1,5 +1,6 @@
 import { waitForMqttConfiguration } from "./mqtt-configuration.js";
 import { downloadError, fetchMedia, isUuid, PlaybackError, validMedia, verifyChecksum } from "./media.js";
+import { PlaybackEventOutbox } from "./playback-events.js";
 import { parseSchedule, ScheduleCache } from "./schedule-cache.js";
 import { SchedulePlayback } from "./schedule-playback.js";
 
@@ -60,7 +61,7 @@ function brokerUrl(value) {
 }
 
 function startSession(active, url, token, { deviceId, username, password }) {
-  startPlayback(active, deviceId);
+  startPlayback(active, deviceId, token);
   const client = new DeviceClient(url, deviceId, {
     connected: () => {
       if (session !== active) return;
@@ -69,6 +70,7 @@ function startSession(active, url, token, { deviceId, username, password }) {
       setConnection("online", "Đã kết nối MQTT");
       logEvent("Đã kết nối và đăng ký topic lệnh.");
       for (const result of active.pendingAcks.values()) sendAck(active, result);
+      active.playbackEvents.requestSync(true);
     },
     reconnecting: () => {
       if (session !== active) return;
@@ -96,8 +98,12 @@ function startSession(active, url, token, { deviceId, username, password }) {
   }
 }
 
-function startPlayback(active, deviceId) {
+function startPlayback(active, deviceId, token) {
   const { signal } = active.abort;
+  active.playbackEvents = new PlaybackEventOutbox(deviceId, token, signal, message => {
+    if (session === active) logEvent(message);
+  });
+  active.playbackEvents.requestSync();
   active.cache = new ScheduleCache(deviceId);
   active.playback = new SchedulePlayback(signal, {
     play: (entry, rendering) => render(active, entry, rendering, "schedule"),
@@ -136,7 +142,7 @@ function closeSession() {
   previous?.abort.abort();
   previous?.client?.disconnect();
   setConnection("offline", "Chưa kết nối");
-  releaseDisplayed();
+  releaseDisplayed("INTERRUPTED");
   get("screen-empty").hidden = false;
   get("playback-state").textContent = "Đang chờ lệnh";
   get("playing-media").textContent = "";
@@ -199,6 +205,7 @@ function sendAck(active, result) {
 
 async function render(active, media, signal, source = "manual") {
   const scheduled = source === "schedule";
+  const loadingStartedAt = Date.now();
   if (!scheduled) get("playback-state").textContent = "Đang tải và kiểm tra SHA-256…";
   let objectUrl;
   let element;
@@ -216,30 +223,43 @@ async function render(active, media, signal, source = "manual") {
     signal.throwIfAborted();
     if (scheduled && Date.now() >= media.endAt) {
       releaseMedia(element, objectUrl);
+      active.playbackEvents.start(media, loadingStartedAt)("INTERRUPTED");
       return;
-    }
-    releaseDisplayed();
-    get("media-display").replaceChildren(element);
-    displayed = { element, objectUrl, source };
-    get("screen-empty").hidden = true;
-    get("playing-media").textContent = media.mediaId;
-    const label = { VIDEO: "Đang phát video", IMAGE: "Đang hiển thị ảnh", AUDIO: "Đang phát âm thanh" }[media.mediaType];
-    get("playback-state").textContent = label;
-    logEvent(scheduled ? `${label} theo lịch · Từ cache.` : `${label} · SHA-256 hợp lệ.`);
-    if (element instanceof HTMLMediaElement) {
-      element.addEventListener("ended", () => {
-        if (displayed?.element === element) {
-          get("playback-state").textContent = media.mediaType === "VIDEO" ? "Đã phát hết video" : "Đã phát hết âm thanh";
-        }
-      });
     }
   } catch (error) {
     if (objectUrl) releaseMedia(element, objectUrl);
+    active.playbackEvents.start(media, loadingStartedAt)(signal.aborted ? "INTERRUPTED" : "FAILED");
     if (session === active && (!scheduled || !signal.aborted)) {
       get("playback-state").textContent = displayed ? "Giữ nội dung đang hiển thị" : "Chưa phát được media";
     }
     throw error;
   }
+  showPlayback(active, media, element, objectUrl, source);
+}
+
+function showPlayback(active, media, element, objectUrl, source) {
+  releaseDisplayed();
+  get("media-display").replaceChildren(element);
+  const finish = active.playbackEvents.start(media);
+  displayed = { element, objectUrl, source, endAt: media.endAt, finish };
+  get("screen-empty").hidden = true;
+  get("playing-media").textContent = media.mediaId;
+  const label = { VIDEO: "Đang phát video", IMAGE: "Đang hiển thị ảnh", AUDIO: "Đang phát âm thanh" }[media.mediaType];
+  get("playback-state").textContent = label;
+  logEvent(source === "schedule" ? `${label} theo lịch · Từ cache.` : `${label} · SHA-256 hợp lệ.`);
+  if (element instanceof HTMLMediaElement) {
+    element.addEventListener("ended", () => {
+      if (displayed?.element !== element) return;
+      finish("COMPLETED");
+      get("playback-state").textContent = media.mediaType === "VIDEO" ? "Đã phát hết video" : "Đã phát hết âm thanh";
+    }, { once: true });
+  }
+  element.addEventListener("error", () => {
+    if (displayed?.element !== element) return;
+    finish("FAILED");
+    get("playback-state").textContent = "Phát media thất bại";
+    logEvent("Media đang phát gặp lỗi.");
+  }, { once: true });
 }
 
 async function downloadVerified(media, signal) {
@@ -299,11 +319,14 @@ function clearScheduledMedia() {
   get("playing-media").textContent = "";
 }
 
-function releaseDisplayed() {
+function releaseDisplayed(result) {
   if (!displayed) return;
-  releaseMedia(displayed.element, displayed.objectUrl);
-  get("media-display").replaceChildren();
+  const { element, objectUrl, source, endAt, finish } = displayed;
   displayed = undefined;
+  const completed = element.ended || (source === "schedule" ? Date.now() >= endAt : element instanceof HTMLImageElement);
+  finish(result ?? (completed ? "COMPLETED" : "INTERRUPTED"));
+  releaseMedia(element, objectUrl);
+  get("media-display").replaceChildren();
 }
 
 function releaseMedia(element, url) {
@@ -543,6 +566,7 @@ if (typeof document !== "undefined") {
     get("screen").requestFullscreen().catch(() => logEvent("Trình duyệt không cho mở toàn màn hình."));
   });
   window.addEventListener("pagehide", closeSession);
+  window.addEventListener("online", () => session?.playbackEvents?.requestSync(true));
   window.addEventListener("pageshow", (event) => {
     if (event.persisted && !session) restoreConnection();
   });
