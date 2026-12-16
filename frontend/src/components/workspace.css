@@ -60,6 +60,7 @@
 
 .workspace-main {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
   padding-block: clamp(24px, 4vw, 36px) 36px;
 }
@@ -80,13 +81,52 @@
   background: var(--surface-card);
 }
 
-@media (max-width: 580px) {
-  .workspace-role { display: none; }
-  .workspace-nav { margin-inline-start: auto; }
+@media (max-width: 1080px) {
+  .workspace-bar { flex-wrap: wrap; gap: 4px 12px; padding-block: 8px; }
+  .workspace-nav { order: 1; width: 100%; flex-wrap: wrap; }
   .workspace-nav a { padding-inline: 8px; }
 }
 
-@media (max-width: 480px) {
-  .workspace-bar { flex-wrap: wrap; gap: 4px 12px; padding-block: 8px; }
-  .workspace-nav { width: 100%; flex-wrap: wrap; margin-inline-start: 0; }
+@media (max-width: 580px) { .workspace-role { display: none; } }
+
+.operations-panel {
+  min-width: 0;
+  border: 1px solid var(--outline);
+  border-radius: var(--radius-panel);
+  background: var(--surface-card);
 }
+
+.operations-panel-header,
+.operations-toolbar,
+.operations-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.operations-panel-header,
+.operations-toolbar { justify-content: space-between; }
+.operations-panel-header { padding: 10px 14px; border-bottom: 1px solid var(--outline); }
+.operations-panel-header :is(h2, h3) { margin: 0; font-size: 0.9375rem; font-weight: 600; }
+.operations-panel a, .workspace-account a { color: var(--primary); font-weight: 600; }
+.operations-note { color: var(--text-muted); font-size: 0.8125rem; }
+.operations-inset { margin: 12px 14px; }
+.operations-actions .media-button[aria-pressed="true"],
+.schedule-entry-tabs .media-button[aria-pressed="true"] { background: var(--surface-muted); color: var(--primary); }
+
+.panel-feedback,
+.panel-skeleton { display: grid; gap: 10px; padding: 14px; }
+.panel-feedback { justify-items: start; color: var(--text-muted); }
+.panel-feedback p[role="alert"] { color: var(--error); }
+.panel-skeleton .media-skeleton { height: 18px; width: min(100%, 36rem); }
+.panel-skeleton .media-skeleton:nth-child(even) { width: min(65%, 28rem); }
+
+.operations-table-scroll { overflow: auto; }
+.operations-table { width: 100%; border-collapse: collapse; text-align: left; }
+.operations-table th, .operations-table td { padding: 10px 14px; vertical-align: top; }
+.operations-table thead th { background: var(--surface-low); color: var(--text-muted); white-space: nowrap; }
+.operations-table tbody th { font-weight: 600; }
+.operations-table tbody tr + tr { border-top: 1px solid var(--outline); }
+.operations-table time { white-space: nowrap; }
+.operations-table code { font: 400 0.75rem / 1.4 var(--font-mono); overflow-wrap: anywhere; }

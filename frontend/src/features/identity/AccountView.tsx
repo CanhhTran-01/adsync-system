@@ -1,6 +1,14 @@
+import { useState } from "react";
+import type { ActionAccess } from "../../api/useApiAction";
 import type { UserProfile } from "./api";
+import { CreateUserDialog } from "./CreateUserDialog";
 
-export function AccountView({ profile, onSignOut }: { profile: UserProfile; onSignOut: () => void }) {
+export function AccountView({ profile, onSignOut, ...access }: ActionAccess & {
+  profile: UserProfile;
+  onSignOut: () => void;
+}) {
+  const [creating, setCreating] = useState(false);
+  const [created, setCreated] = useState<UserProfile>();
   return (
     <div className="account-view">
       <dl className="account-details">
@@ -11,9 +19,20 @@ export function AccountView({ profile, onSignOut }: { profile: UserProfile; onSi
           <dd><span className="account-role">{profile.role === "ADMIN" ? "Quản trị viên" : "Người dùng"}</span></dd>
         </div>
       </dl>
-      <button className="identity-button identity-button--secondary" type="button" onClick={onSignOut}>
-        Đăng xuất
-      </button>
+      <div className="operations-actions">
+        {profile.role === "ADMIN" && <button className="media-button media-button--primary" type="button"
+          aria-haspopup="dialog" onClick={() => setCreating(true)}>Tạo tài khoản người dùng</button>}
+        <button className="media-button" type="button" onClick={onSignOut}>Đăng xuất</button>
+      </div>
+      {created && <div className="identity-notice">
+        <p role="status">Đã tạo tài khoản <strong>{created.email}</strong>.</p>
+        <a href="#thiet-bi">Mở danh mục để gán thiết bị</a>
+      </div>}
+      {creating && <CreateUserDialog {...access} onDismiss={() => setCreating(false)} onCreated={(user) => {
+        setCreated(user);
+        setCreating(false);
+        access.onToast({ tone: "success", message: "Đã tạo tài khoản người dùng." });
+      }} />}
     </div>
   );
 }

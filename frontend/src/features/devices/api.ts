@@ -30,8 +30,8 @@ export interface DeviceCommand {
 type IssuedToken = { deviceId: string; token: string };
 const path = "/api/v1/devices";
 
-export function requestDevices(token: string, page: number, signal: AbortSignal) {
-  const query = new URLSearchParams({ page: String(page), size: "20" });
+export function requestDevices(token: string, page: number, signal: AbortSignal, size = 20) {
+  const query = new URLSearchParams({ page: String(page), size: String(size) });
   return requestApi("devices", `${path}?${query}`, token,
     (body): body is ApiPage<Device> => isPage(body, isDevice), { signal });
 }

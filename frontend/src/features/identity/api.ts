@@ -1,3 +1,5 @@
+import { requestApi } from "../../api/request";
+
 export interface LoginCredentials {
   email: string;
   password: string;
@@ -10,6 +12,14 @@ export interface UserProfile {
   email: string;
   displayName: string | null;
   role: "ADMIN" | "USER";
+}
+
+export type NewUser = LoginCredentials & { displayName: string };
+
+export function requestCreateUser(accessToken: string, values: NewUser, signal: AbortSignal) {
+  return requestApi("create user", "/api/v1/users", accessToken,
+    (body): body is UserProfile => isUserProfile(body) && body.role === "USER",
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values), signal });
 }
 
 interface LoginResponse {

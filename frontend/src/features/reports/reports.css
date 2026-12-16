@@ -1,0 +1,37 @@
+.reports-page, .playback-report { display: grid; gap: 14px; }
+.report-summary { display: grid; gap: 5px; padding: 14px; }
+.report-summary strong { font: 600 1.75rem / 1.2 var(--font-display); }
+.report-summary a { justify-self: start; font-size: 0.8125rem; }
+.report-device-button.media-button { display: inline-block; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; }
+
+.report-chart-scroll { overflow: auto; padding: 7px 12px 5px; }
+.report-bars { display: grid; align-items: end; min-width: max-content; gap: 2px; }
+.report-bar {
+  display: grid;
+  grid-template-rows: 116px auto;
+  gap: 5px;
+  justify-items: center;
+  padding: 9px 2px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.report-bar:hover, .report-bar[aria-pressed="true"] { background: var(--surface-low); color: var(--primary); }
+.report-bar time { font-size: 0.6875rem; }
+.report-bar-track {
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  width: 100%;
+  border-bottom: 1px solid var(--outline);
+}
+.report-bar-track > span {
+  width: min(80%, 40px);
+  border-radius: var(--radius-control) var(--radius-control) 0 0;
+  background: var(--primary-hover);
+}
+.report-bar[aria-pressed="true"] .report-bar-track > span { background: var(--primary); }
+.report-days { border-top: 1px solid var(--outline); }
+.report-days summary { padding: 10px 14px; color: var(--primary); font-weight: 600; cursor: pointer; }
