@@ -26,6 +26,8 @@ export interface MediaAsset {
   width: number | null;
   height: number | null;
   hasThumbnail: boolean;
+  createdBy: string;
+  createdByName?: string | null;
   createdAt: string;
 }
 
@@ -77,6 +79,8 @@ function isMediaAsset(value: unknown): value is MediaAsset {
     && isCount(value.fileSize) && typeof value.checksum === "string"
     && isPositiveOrNull(value.durationSeconds) && isPositiveOrNull(value.width) && isPositiveOrNull(value.height)
     && typeof value.hasThumbnail === "boolean" && typeof value.createdAt === "string"
+    && typeof value.createdBy === "string"
+    && (value.createdByName == null || typeof value.createdByName === "string")
     && Number.isFinite(Date.parse(value.createdAt));
 }
 

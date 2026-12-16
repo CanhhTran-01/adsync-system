@@ -67,12 +67,13 @@ export function MediaLibrary({ accessToken, canUpload, onSessionExpired, onToast
           onClick={() => setShowUpload(true)}>Tải tệp lên</button>}
       </div>
 
-      {library.state.status === "loading" && <MediaTable onSelect={setSelectedMediaId} />}
+      {library.state.status === "loading" && <MediaTable showUploader={!canUpload} onSelect={setSelectedMediaId} />}
       {library.state.status === "error" && <div className="media-feedback" role="alert">
         <p>{mediaErrorMessage(library.state.error, "list")}</p>
         <button className="media-button" type="button" onClick={library.refresh}>Thử lại</button>
       </div>}
-      {page && (page.items.length > 0 ? <MediaTable items={page.items} onSelect={setSelectedMediaId} /> : (
+      {page && (page.items.length > 0 ? <MediaTable items={page.items} showUploader={!canUpload}
+        onSelect={setSelectedMediaId} /> : (
         <div className="media-feedback">
           <p>{filtered ? "Không tìm thấy tệp khớp bộ lọc." : "Chưa có tệp media."}</p>
           {filtered && <button className="media-button" type="button" onClick={() => setQuery(initialQuery)}>Xóa bộ lọc</button>}

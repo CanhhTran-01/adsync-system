@@ -113,6 +113,7 @@
 }
 
 .media-file-link:hover { text-decoration: underline; }
+.media-file-uploader { color: var(--text-muted); font-size: 0.75rem; font-weight: 400; overflow-wrap: anywhere; }
 .media-small-size { display: none; color: var(--text-muted); font-size: 0.75rem; font-weight: 400; }
 
 .media-status {

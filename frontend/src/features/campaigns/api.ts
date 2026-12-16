@@ -22,6 +22,7 @@ export interface Campaign extends CampaignValues {
 export interface CampaignDetail {
   campaign: Campaign;
   deviceIds: string[];
+  playlistName: string;
 }
 
 type CampaignDevices = { campaignId: string; deviceIds: string[] };
@@ -100,7 +101,8 @@ function isDeviceIds(value: unknown): value is string[] {
 }
 
 function isCampaignDetail(body: unknown): body is CampaignDetail {
-  return isRecord(body) && isCampaign(body.campaign) && isDeviceIds(body.deviceIds);
+  return isRecord(body) && isCampaign(body.campaign) && isDeviceIds(body.deviceIds)
+    && typeof body.playlistName === "string";
 }
 
 function isCampaignDevices(body: unknown): body is CampaignDevices {

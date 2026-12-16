@@ -95,7 +95,7 @@ export function CampaignFormDialog({ campaign, playlistName, access, onDismiss, 
       {playlists.state.status === "loading" && <CampaignSkeleton kind="field" label="Đang tải playlist" />}
       {playlists.state.status === "error" && <CampaignLoadError message={playlistErrorMessage(playlists.state.error, "list")}
         onRetry={playlists.refresh} />}
-      {result && result.totalElements === 0 && <p className="campaign-muted">Quản trị viên cần tạo playlist trước khi bạn tạo chiến dịch.</p>}
+      {!campaign && result?.totalElements === 0 && <p className="campaign-muted">Tạo playlist của bạn trước khi tạo chiến dịch.</p>}
       {result && <PlaylistPager page={result} disabled={action.busy} label="Phân trang playlist để chọn"
         onPage={setPage} />}
       <div className="campaign-form-pair">

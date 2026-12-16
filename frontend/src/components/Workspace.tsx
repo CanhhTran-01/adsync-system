@@ -49,7 +49,7 @@ const pageTitles = {
 const navigation = [
   { page: "dashboard", hash: "#tong-quan", label: "Tổng quan" },
   { page: "media", hash: "#media", label: "Thư viện media" },
-  { page: "playlists", hash: "#playlist", label: "Playlist" },
+  { page: "playlists", hash: "#playlist", label: "Playlist", usersOnly: true },
   { page: "campaigns", hash: "#chien-dich", label: "Chiến dịch", usersOnly: true },
   { page: "schedules", hash: "#lich-phat", label: "Lịch phát", usersOnly: true },
   { page: "devices", hash: "#thiet-bi", label: "Thiết bị" },
@@ -85,9 +85,9 @@ export function Workspace({ profile, accessToken, onSignOut, onSessionExpired, o
         <h1 ref={heading} id="workspace-title" tabIndex={-1}>{pageTitles[page]}</h1>
         {page === "dashboard" && <DashboardPage accessToken={accessToken} isAdmin={isAdmin}
           onSessionExpired={onSessionExpired} />}
-        {page === "media" && <MediaLibrary accessToken={accessToken} canUpload={isAdmin}
+        {page === "media" && <MediaLibrary accessToken={accessToken} canUpload={!isAdmin}
           onSessionExpired={onSessionExpired} onToast={onToast} />}
-        {page === "playlists" && <PlaylistLibrary accessToken={accessToken} canEdit={isAdmin}
+        {page === "playlists" && <PlaylistLibrary accessToken={accessToken} canEdit={!isAdmin}
           onSessionExpired={onSessionExpired} onToast={onToast} />}
         {page === "campaigns" && <CampaignsPage accessToken={accessToken}
           onSessionExpired={onSessionExpired} onToast={onToast} />}

@@ -2,7 +2,6 @@ import { useCallback, useState } from "react";
 import { useApiQuery } from "../../api/useApiQuery";
 import { Dialog } from "../../components/Dialog";
 import { Toast } from "../../components/Toast";
-import { playlistErrorMessage, requestPlaylist } from "../playlists/api";
 import { campaignErrorMessage, deleteCampaign, requestCampaign } from "./api";
 import type { Campaign, CampaignDetail } from "./api";
 import { CampaignDeviceList, CampaignDevicesDialog } from "./CampaignDevices";
@@ -42,13 +41,9 @@ function CampaignDetailContent({ detail, access, onChanged, onRemoved }: {
   onChanged: () => void;
   onRemoved: () => void;
 }) {
-  const { campaign, deviceIds } = detail;
-  const { accessToken, onSessionExpired, onToast } = access;
+  const { campaign, deviceIds, playlistName } = detail;
+  const { onToast } = access;
   const [modal, setModal] = useState<"edit" | "devices" | "delete">();
-  const loadPlaylist = useCallback((signal: AbortSignal) => requestPlaylist(accessToken, campaign.playlistId, signal),
-    [accessToken, campaign.playlistId]);
-  const playlist = useApiQuery(loadPlaylist, onSessionExpired);
-  const playlistName = playlist.state.status === "ready" ? playlist.state.data.playlist.name : undefined;
 
   function saved(message: string) {
     setModal(undefined);
@@ -69,12 +64,7 @@ function CampaignDetailContent({ detail, access, onChanged, onRemoved }: {
     </header>
     <div className="campaign-detail-content">
       <dl className="campaign-facts">
-        <div><dt>Playlist</dt><dd>
-          {playlistName}
-          {playlist.state.status === "loading" && <CampaignSkeleton kind="field" label="Đang tải tên playlist" />}
-          {playlist.state.status === "error" && <CampaignLoadError message={playlistErrorMessage(playlist.state.error, "detail")}
-            onRetry={playlist.refresh} />}
-        </dd></div>
+        <div><dt>Playlist</dt><dd>{playlistName}</dd></div>
         <div><dt>Mức ưu tiên</dt><dd>{count.format(campaign.priority)}</dd></div>
         <div><dt>Bắt đầu</dt><dd><CampaignTime value={campaign.startAt} /></dd></div>
         <div><dt>Kết thúc</dt><dd><CampaignTime value={campaign.endAt} /></dd></div>

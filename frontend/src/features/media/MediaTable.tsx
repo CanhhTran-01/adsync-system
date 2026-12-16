@@ -3,8 +3,9 @@ import type { MediaAsset } from "./api";
 import { formatFileSize, formatUploadDate } from "./mediaFormat";
 import { MediaStatusLabel } from "./MediaStatusLabel";
 
-export function MediaTable({ items, onSelect }: {
+export function MediaTable({ items, showUploader, onSelect }: {
   items?: MediaAsset[];
+  showUploader: boolean;
   onSelect: (id: string) => void;
 }) {
   return (
@@ -21,7 +22,8 @@ export function MediaTable({ items, onSelect }: {
           </tr>
         </thead>
         <tbody>
-          {items ? items.map((asset) => <MediaRow key={asset.mediaId} asset={asset} onSelect={onSelect} />)
+          {items ? items.map((asset) => <MediaRow key={asset.mediaId} asset={asset}
+            showUploader={showUploader} onSelect={onSelect} />)
             : Array.from({ length: 4 }, (_, index) => <LoadingRow key={index} />)}
         </tbody>
       </table>
@@ -29,7 +31,11 @@ export function MediaTable({ items, onSelect }: {
   );
 }
 
-function MediaRow({ asset, onSelect }: { asset: MediaAsset; onSelect: (id: string) => void }) {
+function MediaRow({ asset, showUploader, onSelect }: {
+  asset: MediaAsset;
+  showUploader: boolean;
+  onSelect: (id: string) => void;
+}) {
   return (
     <tr>
       <th scope="row">
@@ -40,6 +46,7 @@ function MediaRow({ asset, onSelect }: { asset: MediaAsset; onSelect: (id: strin
             <button type="button" className="media-file-link" onClick={() => onSelect(asset.mediaId)}>
               {asset.originalName}
             </button>
+            {showUploader && <span className="media-file-uploader">Tải bởi {asset.createdByName ?? asset.createdBy}</span>}
             <span className="media-small-size">{formatFileSize(asset.fileSize)}</span>
           </div>
         </div>
