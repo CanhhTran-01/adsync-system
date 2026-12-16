@@ -6,6 +6,26 @@ spring:
     name: adsync-system
   config:
     import: "optional:file:.env[.properties]"
+  ai:
+    model:
+      chat: "${ADSYNC_AI_PROVIDER:ollama}"
+      embedding: none
+      decision: none
+    ollama:
+      base-url: "${ADSYNC_OLLAMA_BASE_URL:http://127.0.0.1:11434}"
+      init:
+        pull-model-strategy: never
+      chat:
+        model: "${ADSYNC_OLLAMA_MODEL:qwen3.5:4b}"
+    google:
+      genai:
+        api-key: "${GEMINI_API_KEY:}"
+        chat:
+          model: "${ADSYNC_GEMINI_MODEL:gemini-3.5-flash}"
+    deepseek:
+      api-key: "${DEEPSEEK_API_KEY:}"
+      chat:
+        model: "${ADSYNC_DEEPSEEK_MODEL:deepseek-flash}"
   servlet:
     multipart:
       max-file-size: "${adsync.content.max-file-size}"
