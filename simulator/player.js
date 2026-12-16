@@ -1,4 +1,9 @@
 import { waitForMqttConfiguration } from "./mqtt-configuration.js";
+import { downloadError, fetchMedia, isUuid, PlaybackError, validMedia, verifyChecksum } from "./media.js";
+import { parseSchedule, ScheduleCache } from "./schedule-cache.js";
+import { SchedulePlayback } from "./schedule-playback.js";
+
+export { PlaybackError, verifyChecksum } from "./media.js";
 
 const get = id => document.getElementById(id);
 const connectionKey = "adsync:simulator-connection";
@@ -55,9 +60,7 @@ function brokerUrl(value) {
 }
 
 function startSession(active, url, token, { deviceId, username, password }) {
-  active.queue = new PlaybackQueue(deviceId, (media, signal) => render(active, media, signal),
-    active.abort.signal, readResults(deviceId),
-    results => storeResults(deviceId, results));
+  startPlayback(active, deviceId);
   const client = new DeviceClient(url, deviceId, {
     connected: () => {
       if (session !== active) return;
@@ -91,6 +94,40 @@ function startSession(active, url, token, { deviceId, username, password }) {
     closeSession();
     showConnectionError("Không mở được kết nối MQTT qua WebSocket.");
   }
+}
+
+function startPlayback(active, deviceId) {
+  const { signal } = active.abort;
+  active.cache = new ScheduleCache(deviceId);
+  active.playback = new SchedulePlayback(signal, {
+    play: (entry, rendering) => render(active, entry, rendering, "schedule"),
+    clear: clearScheduledMedia,
+    onError: error => logEvent(error instanceof PlaybackError
+      ? error.message : "Không phát được media trong cache ở khung giờ này."),
+  });
+  const restored = active.cache.restore(signal).then(manifest => {
+    activateSchedule(active, manifest);
+  }).catch(() => {
+    if (session === active) logEvent("Không đọc được lịch đã lưu trong trình duyệt.");
+  });
+  active.queue = new PlaybackQueue(deviceId,
+    (media, rendering) => active.playback.playManually(() => render(active, media, rendering)),
+    signal, readResults(deviceId), results => storeResults(deviceId, results),
+    async (command, schedule, applying, ack) => {
+      await restored;
+      applying.throwIfAborted();
+      const result = await active.cache.apply(command, schedule, applying, ack);
+      activateSchedule(active, result.manifest);
+      return result.ack;
+    });
+}
+
+function activateSchedule(active, manifest) {
+  if (session !== active || !manifest || active.scheduleCommandId === manifest.commandId) return;
+  active.scheduleCommandId = manifest.commandId;
+  logEvent(`Đã áp dụng lịch ${manifest.scheduleVersionId} · ${manifest.entries.length} lượt phát.`);
+  if (!displayed) get("playback-state").textContent = "Đang chờ khung giờ phát";
+  active.playback.replace(manifest.entries);
 }
 
 function closeSession() {
@@ -160,57 +197,70 @@ function sendAck(active, result) {
   logEvent(`${label} · ${result.status}${result.message ? ` · ${result.message}` : ""}`);
 }
 
-async function render(active, media, signal) {
-  get("playback-state").textContent = "Đang tải và kiểm tra SHA-256…";
+async function render(active, media, signal, source = "manual") {
+  const scheduled = source === "schedule";
+  if (!scheduled) get("playback-state").textContent = "Đang tải và kiểm tra SHA-256…";
   let objectUrl;
   let element;
   try {
-    const blob = await download(media.downloadUrl, signal);
-    await verifyChecksum(blob, media.checksumSha256);
+    const blob = scheduled
+      ? await active.cache.readMedia(media)
+      : await downloadVerified(media, signal);
     signal.throwIfAborted();
     objectUrl = URL.createObjectURL(blob);
     element = createMedia(media.mediaType, objectUrl);
+    if (scheduled && element instanceof HTMLMediaElement) {
+      element.currentTime = Math.max(0, (Date.now() - media.startAt) / 1000);
+    }
     await waitForMedia(element, signal);
     signal.throwIfAborted();
+    if (scheduled && Date.now() >= media.endAt) {
+      releaseMedia(element, objectUrl);
+      return;
+    }
     releaseDisplayed();
     get("media-display").replaceChildren(element);
-    displayed = { element, objectUrl };
+    displayed = { element, objectUrl, source };
     get("screen-empty").hidden = true;
     get("playing-media").textContent = media.mediaId;
-    const label = media.mediaType === "VIDEO" ? "Đang phát video" : "Đang hiển thị ảnh";
+    const label = { VIDEO: "Đang phát video", IMAGE: "Đang hiển thị ảnh", AUDIO: "Đang phát âm thanh" }[media.mediaType];
     get("playback-state").textContent = label;
-    logEvent(`${label} · SHA-256 hợp lệ.`);
-    if (element instanceof HTMLVideoElement) {
+    logEvent(scheduled ? `${label} theo lịch · Từ cache.` : `${label} · SHA-256 hợp lệ.`);
+    if (element instanceof HTMLMediaElement) {
       element.addEventListener("ended", () => {
-        if (displayed?.element === element) get("playback-state").textContent = "Đã phát hết video";
+        if (displayed?.element === element) {
+          get("playback-state").textContent = media.mediaType === "VIDEO" ? "Đã phát hết video" : "Đã phát hết âm thanh";
+        }
       });
     }
   } catch (error) {
     if (objectUrl) releaseMedia(element, objectUrl);
-    if (session === active) {
+    if (session === active && (!scheduled || !signal.aborted)) {
       get("playback-state").textContent = displayed ? "Giữ nội dung đang hiển thị" : "Chưa phát được media";
     }
     throw error;
   }
 }
 
-async function download(url, signal) {
+async function downloadVerified(media, signal) {
+  const response = await fetchMedia(media.downloadUrl, signal);
+  let blob;
   try {
-    const response = await fetch(url, { credentials: "omit", signal });
-    if (!response.ok) throw new Error();
-    return await response.blob();
+    blob = await response.blob();
   } catch (error) {
-    if (signal.aborted) throw error;
-    throw new PlaybackError("DOWNLOAD_FAILED", "Không tải được media từ MinIO. Kiểm tra địa chỉ tải và CORS.");
+    signal.throwIfAborted();
+    throw downloadError(error);
   }
+  await verifyChecksum(blob, media.checksumSha256);
+  return blob;
 }
 
 function createMedia(type, url) {
-  const element = document.createElement(type === "VIDEO" ? "video" : "img");
-  if (element instanceof HTMLVideoElement) {
+  const element = document.createElement({ VIDEO: "video", IMAGE: "img", AUDIO: "audio" }[type]);
+  if (element instanceof HTMLMediaElement) {
     element.controls = true;
     element.muted = true;
-    element.playsInline = true;
+    if (element instanceof HTMLVideoElement) element.playsInline = true;
   } else {
     element.alt = "Nội dung quảng cáo";
   }
@@ -225,17 +275,28 @@ async function waitForMedia(element, signal) {
   const cancel = () => rejectAbort(signal.reason);
   signal.addEventListener("abort", cancel, { once: true });
   try {
-    const ready = element instanceof HTMLVideoElement ? element.play() : element.decode();
+    const ready = element instanceof HTMLMediaElement ? element.play() : element.decode();
     await Promise.race([ready, aborted]);
   } catch (error) {
-    if (element instanceof HTMLVideoElement && !signal.aborted
+    if (element instanceof HTMLMediaElement && !signal.aborted
         && (error.name === "NotSupportedError" || element.error?.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED)) {
-      throw new PlaybackError("UNSUPPORTED_CODEC", "Trình duyệt không hỗ trợ codec của video. Thử MP4 mã hóa H.264.");
+      const message = element instanceof HTMLVideoElement
+        ? "Trình duyệt không hỗ trợ codec của video. Thử MP4 mã hóa H.264."
+        : "Trình duyệt không hỗ trợ codec của tệp âm thanh.";
+      throw new PlaybackError("UNSUPPORTED_CODEC", message);
     }
     throw error;
   } finally {
     signal.removeEventListener("abort", cancel);
   }
+}
+
+function clearScheduledMedia() {
+  if (displayed?.source !== "schedule") return;
+  releaseDisplayed();
+  get("screen-empty").hidden = false;
+  get("playback-state").textContent = "Đang chờ khung giờ phát";
+  get("playing-media").textContent = "";
 }
 
 function releaseDisplayed() {
@@ -246,9 +307,9 @@ function releaseDisplayed() {
 }
 
 function releaseMedia(element, url) {
-  if (element instanceof HTMLVideoElement) element.pause();
+  if (element instanceof HTMLMediaElement) element.pause();
   element?.removeAttribute("src");
-  if (element instanceof HTMLVideoElement) element.load();
+  if (element instanceof HTMLMediaElement) element.load();
   URL.revokeObjectURL(url);
 }
 
@@ -363,20 +424,10 @@ class DeviceClient {
   }
 }
 
-const uuidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
-
-export class PlaybackError extends Error {
-  constructor(code, message) {
-    super(message);
-    this.code = code;
-  }
-}
-
 export function parseCommand(body, deviceId) {
   try {
     const command = JSON.parse(body);
-    if (command?.deviceId === deviceId && typeof command.commandId === "string"
-        && uuidPattern.test(command.commandId)) {
+    if (command?.deviceId === deviceId && isUuid(command.commandId)) {
       return command;
     }
   } catch {
@@ -389,12 +440,13 @@ export class PlaybackQueue {
   #pending = new Map();
   #tail = Promise.resolve();
 
-  constructor(deviceId, render, signal, results = new Map(), store = () => {}) {
+  constructor(deviceId, render, signal, results = new Map(), store = () => {}, applySchedule) {
     this.deviceId = deviceId;
     this.render = render;
     this.signal = signal;
     this.results = results;
     this.store = store;
+    this.applySchedule = applySchedule;
   }
 
   accept(command) {
@@ -410,7 +462,9 @@ export class PlaybackQueue {
     const work = this.#tail.then(() => this.#execute(command)).then(result => {
       this.#pending.delete(id);
       const expiresAt = Date.parse(command.expiresAt);
-      if (result && expiresAt > Date.now()) {
+      // ACK thành công của lịch đã được lưu cùng lịch trong OPFS.
+      if (result && expiresAt > Date.now()
+          && (command.type !== "PUBLISH_SCHEDULE" || result.status !== "SUCCEEDED")) {
         this.results.set(id, { ack: result, expiresAt });
         this.store(this.results);
       }
@@ -423,47 +477,41 @@ export class PlaybackQueue {
 
   async #execute(command) {
     if (this.signal.aborted) return null;
-    const ack = (status, errorCode, message) => ({
-      commandId: command.commandId, deviceId: this.deviceId, status,
-      processedAt: new Date().toISOString(), errorCode, message,
-    });
+    const ack = (status, errorCode, message) => {
+      const result = { commandId: command.commandId, deviceId: this.deviceId, status,
+        processedAt: new Date().toISOString() };
+      if (errorCode) Object.assign(result, { errorCode, message });
+      return result;
+    };
     const expiresAt = Date.parse(command.expiresAt);
     if (!Number.isFinite(expiresAt)) return ack("REJECTED", "INVALID_COMMAND", "Lệnh thiếu hạn dùng hợp lệ.");
     const remaining = expiresAt - Date.now();
     if (remaining <= 0) return ack("EXPIRED", "COMMAND_EXPIRED", "Lệnh đã hết hạn.");
-    if (command.type !== "PLAY" || !validMedia(command.payload)) {
+    const publication = command.type === "PUBLISH_SCHEDULE";
+    const schedule = publication ? parseSchedule(command) : null;
+    if (publication && (!schedule || !this.applySchedule)) {
+      return ack("REJECTED", "INVALID_SCHEDULE", "Lệnh thiếu lịch phát hợp lệ cho thiết bị.");
+    }
+    if (!publication && (command.type !== "PLAY" || !validMedia(command.payload)
+        || command.payload.mediaType === "AUDIO")) {
       return ack("REJECTED", "INVALID_MEDIA", "Lệnh phát hoặc media không hợp lệ.");
     }
 
     const deadline = AbortSignal.timeout(Math.min(remaining, 2147483647));
+    const signal = AbortSignal.any([this.signal, deadline]);
     try {
-      await this.render(command.payload, AbortSignal.any([this.signal, deadline]));
+      if (publication) return await this.applySchedule(command, schedule, signal, ack);
+      await this.render(command.payload, signal);
       return ack("SUCCEEDED");
     } catch (error) {
       if (this.signal.aborted) return null;
-      if (deadline.aborted) return ack("EXPIRED", "COMMAND_EXPIRED", "Lệnh hết hạn trong khi tải hoặc phát.");
+      if (deadline.aborted || Date.now() >= expiresAt) {
+        return ack("EXPIRED", "COMMAND_EXPIRED", "Lệnh hết hạn trong khi tải hoặc phát.");
+      }
       if (error instanceof PlaybackError) return ack("FAILED", error.code, error.message);
+      if (publication) return ack("FAILED", "SCHEDULE_CACHE_FAILED", "Không lưu được lịch hoặc media vào cache.");
       return ack("FAILED", "PLAYBACK_FAILED", "Không mở được media trên trình duyệt này.");
     }
-  }
-}
-
-function validMedia(media) {
-  if (!media || !["VIDEO", "IMAGE"].includes(media.mediaType)
-      || !uuidPattern.test(media.mediaId) || !/^[0-9a-f]{64}$/i.test(media.checksumSha256)) return false;
-  try {
-    const url = new URL(media.downloadUrl);
-    return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password;
-  } catch {
-    return false;
-  }
-}
-
-export async function verifyChecksum(blob, expected) {
-  const hash = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
-  const actual = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("");
-  if (actual !== expected.toLowerCase()) {
-    throw new PlaybackError("CHECKSUM_MISMATCH", "SHA-256 của tệp tải về không khớp.");
   }
 }
 
