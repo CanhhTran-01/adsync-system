@@ -228,7 +228,7 @@ As a `USER`, open **Playlist** to create playlists, add your own ready media, an
 
 ## Planned AI workflows
 
-1. **AI-assisted scheduling.** Interpret a Vietnamese request, confirm the campaign and time window, and use Timefold to create a draft for review. The user approves the draft and confirms publication.
+1. **AI-assisted scheduling.** Interpret a Vietnamese request, confirm the campaign and time window, and use Timefold to create a draft for review. Stream an explanation alongside the saved draft. The user approves the draft and confirms publication.
 2. **AI operations summary.** Summarize device status, schedule acknowledgements, and playback when the user runs the tool.
 3. **AI campaign playback reconciliation.** Explain the campaign target, planned and completed playbacks, remaining playbacks, and notable differences by device.
 
