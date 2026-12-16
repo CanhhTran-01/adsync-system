@@ -3,6 +3,7 @@ package com.adsync.scheduling.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -27,7 +28,9 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 
 class ScheduleOptimizationServiceTest {
   private static final Instant START = Instant.parse("2026-12-16T10:00:00Z");
@@ -57,6 +60,109 @@ class ScheduleOptimizationServiceTest {
         .containsExactly(
             tuple(first.id(), start, start.plusSeconds(10)),
             tuple(second.id(), start.plusSeconds(10), end));
+  }
+
+  @ParameterizedTest
+  @CsvSource({"1, 5", "-5, -1", "-2147483648, 2147483647"})
+  void prefersTheHigherPriorityCampaignWhenOnlyOnePlaybackFits(int lower, int higher) {
+    var end = START.plusSeconds(10);
+    var lowerPriority = campaign(START, end, lower);
+    var higherPriority = campaign(START, end, higher);
+    given(lowerPriority, List.of(DEVICE), item(UUID.randomUUID(), Type.VIDEO, 1, 10));
+    given(higherPriority, List.of(DEVICE), item(UUID.randomUUID(), Type.VIDEO, 1, 10));
+
+    var plan =
+        new ScheduleOptimizationService(inputs, new TimefoldScheduleSolver())
+            .optimize(
+                user, List.of(lowerPriority.id(), higherPriority.id()), new Window(START, end));
+
+    assertThat(plan.score()).isEqualTo("0hard/-1soft");
+    assertThat(plan.entries())
+        .extracting(entry -> entry.playback().campaignId())
+        .containsExactly(higherPriority.id());
+    assertThat(plan.unassigned())
+        .extracting(Playback::campaignId)
+        .containsExactly(lowerPriority.id());
+  }
+
+  @Test
+  void addsRepeatsOnlyUntilTheCampaignMeetsItsTargetAcrossDevices() {
+    var campaign = campaign(START, START.plusSeconds(30), 0, 3L);
+    var secondDevice = UUID.randomUUID();
+    var video = item(UUID.randomUUID(), Type.VIDEO, 1, 10);
+    given(campaign, List.of(DEVICE, secondDevice), video);
+
+    var plan =
+        new ScheduleOptimizationService(inputs, new TimefoldScheduleSolver())
+            .optimize(user, List.of(campaign.id()), campaignWindow(campaign));
+
+    assertThat(plan.score()).isEqualTo("0hard/0soft");
+    assertThat(plan.entries()).hasSize(3);
+    assertThat(plan.entries())
+        .extracting(entry -> entry.playback().deviceId())
+        .contains(DEVICE, secondDevice);
+    assertThat(plan.entries().stream().filter(entry -> entry.playback().repeat())).hasSize(1);
+    assertThat(plan.unassigned()).isEmpty();
+  }
+
+  @Test
+  void fillsTheTargetOnTheDeviceThatHasRoomForARepeat() {
+    var end = START.plusSeconds(20);
+    var competing = campaign(START, end, 10);
+    var targeted = campaign(START, end, 0, 2L);
+    var secondDevice = UUID.randomUUID();
+    given(competing, List.of(DEVICE), item(UUID.randomUUID(), Type.VIDEO, 1, 20));
+    given(targeted, List.of(DEVICE, secondDevice), item(UUID.randomUUID(), Type.VIDEO, 1, 10));
+
+    var plan =
+        new ScheduleOptimizationService(inputs, new TimefoldScheduleSolver())
+            .optimize(user, List.of(competing.id(), targeted.id()), new Window(START, end));
+
+    assertThat(plan.entries())
+        .extracting(entry -> entry.playback().campaignId(), entry -> entry.playback().deviceId())
+        .containsExactlyInAnyOrder(
+            tuple(competing.id(), DEVICE),
+            tuple(targeted.id(), secondDevice),
+            tuple(targeted.id(), secondDevice));
+    assertThat(plan.unassigned()).extracting(Playback::deviceId).containsExactly(DEVICE);
+  }
+
+  @Test
+  void prefersMeetingAPlayTargetWhenPressuredByACampaignWithTheSamePriority() {
+    var end = START.plusSeconds(10);
+    var untargeted = campaign(START, end);
+    var targeted = campaign(START, end, 0, 1L);
+    given(untargeted, List.of(DEVICE), item(UUID.randomUUID(), Type.VIDEO, 1, 10));
+    given(targeted, List.of(DEVICE), item(UUID.randomUUID(), Type.VIDEO, 1, 10));
+
+    var plan =
+        new ScheduleOptimizationService(inputs, new TimefoldScheduleSolver())
+            .optimize(user, List.of(untargeted.id(), targeted.id()), new Window(START, end));
+
+    assertThat(plan.score()).isEqualTo("0hard/-1soft");
+    assertThat(plan.entries())
+        .extracting(entry -> entry.playback().campaignId())
+        .containsExactly(targeted.id());
+  }
+
+  @Test
+  void boundsTheNumberOfRepeatCandidatesForAHugePlayTarget() {
+    var campaign = campaign(START, START.plusSeconds(86_400), 0, Long.MAX_VALUE);
+    var longVideo = item(UUID.randomUUID(), Type.VIDEO, 1, 30);
+    var shortVideo = item(UUID.randomUUID(), Type.VIDEO, 2, 10);
+    given(campaign, List.of(DEVICE), longVideo, shortVideo);
+    var solver = mock(ScheduleSolver.class);
+    Window window = campaignWindow(campaign);
+
+    new ScheduleOptimizationService(inputs, solver).optimize(user, List.of(campaign.id()), window);
+
+    var playbacks = ArgumentCaptor.<List<Playback>>captor();
+    verify(solver).solve(eq(window), playbacks.capture());
+    assertThat(playbacks.getValue()).hasSize(130);
+    assertThat(playbacks.getValue().stream().filter(Playback::repeat))
+        .hasSize(128)
+        .allSatisfy(
+            playback -> assertThat(playback.mediaId()).isEqualTo(shortVideo.item().mediaId()));
   }
 
   @Test
@@ -164,10 +270,18 @@ class ScheduleOptimizationServiceTest {
   }
 
   private Campaign campaign(Instant start, Instant end) {
+    return campaign(start, end, 0);
+  }
+
+  private Campaign campaign(Instant start, Instant end, int priority) {
+    return campaign(start, end, priority, null);
+  }
+
+  private Campaign campaign(Instant start, Instant end, int priority, Long targetPlayCount) {
     return new Campaign(
         UUID.randomUUID(),
         user.id(),
-        new Details(UUID.randomUUID(), "Demo", null, start, end, 0, null),
+        new Details(UUID.randomUUID(), "Demo", null, start, end, priority, targetPlayCount),
         Campaign.Status.DRAFT,
         START,
         START);

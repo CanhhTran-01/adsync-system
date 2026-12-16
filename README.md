@@ -135,7 +135,9 @@ $draft = Invoke-RestMethod -Method Post -Uri "$api/schedules/optimize" -Headers 
     -ContentType 'application/json' -Body $body
 ```
 
-The response is `201 Created` with the saved `scheduleVersionId`, `DRAFT` status, solver score, and scheduled entries. The `unassigned` array lists playbacks for which the solver found no placement.
+The response is `201 Created` with the saved `scheduleVersionId`, `DRAFT` status, solver score, and scheduled entries. The `unassigned` array lists playbacks for which the solver found no placement. When playbacks compete for the same device and time, the solver assigns a larger soft penalty to leaving a higher-priority campaign's playback unassigned.
+
+A positive `targetPlayCount` is a soft goal for the total scheduled playbacks across a campaign's target devices in the draft. The solver can repeat the shortest playlist item to close the gap, with up to 128 repeat candidates per campaign and subject to the scheduling window. The `unassigned` array covers the original playlist candidates.
 
 List your saved schedule versions, newest first, with `GET /api/v1/schedules?page=0&size=20`. Each item includes its `scheduleVersionId` for opening the saved schedule.
 

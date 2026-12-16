@@ -85,6 +85,7 @@ class ScheduleDraftServiceTest {
         UUID.randomUUID(),
         UUID.randomUUID(),
         WINDOW,
-        10);
+        10,
+        1);
   }
 }

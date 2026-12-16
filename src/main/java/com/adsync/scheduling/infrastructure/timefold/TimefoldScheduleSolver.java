@@ -30,8 +30,9 @@ public class TimefoldScheduleSolver implements ScheduleSolver {
               .withConstraintProviderClass(ScheduleConstraintProvider.class)
               .withTerminationConfig(
                   new TerminationConfig()
-                      .withSecondsSpentLimit(2L)
-                      .withBestScoreLimit("0hard/0soft")));
+                      .withSecondsSpentLimit(10L) // trần tối đa
+                      .withUnimprovedSecondsSpentLimit(2L) // 2s không khá hơn thì dừng
+                      .withBestScoreLimit("0hard/0soft"))); // hoàn hảo thì dừng
 
   @Override
   public SchedulePlan solve(Window window, List<Playback> playbacks) {
@@ -54,11 +55,11 @@ public class TimefoldScheduleSolver implements ScheduleSolver {
     var entries = new ArrayList<Entry>();
     var unassigned = new ArrayList<Playback>();
     for (ScheduleAssignment assignment : solution.getAssignments()) {
-      if (assignment.getStartAt() == null) {
-        unassigned.add(assignment.getPlayback());
-      } else {
+      if (assignment.getStartAt() != null) {
         entries.add(
             new Entry(assignment.getPlayback(), assignment.getStartAt(), assignment.endAt()));
+      } else if (!assignment.getPlayback().repeat()) {
+        unassigned.add(assignment.getPlayback());
       }
     }
     entries.sort(

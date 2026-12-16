@@ -71,7 +71,7 @@ class ScheduleControllerTest {
             EntryStatus.PLANNED);
     var unassigned =
         new Playback(
-            campaignId, playlistId, UUID.randomUUID(), UUID.randomUUID(), deviceId, WINDOW, 90);
+            campaignId, playlistId, UUID.randomUUID(), UUID.randomUUID(), deviceId, WINDOW, 90, 1);
     var version =
         new ScheduleVersion(
             UUID.randomUUID(), 3, Status.DRAFT, "0hard/-1soft", user.id(), START, null, null);

@@ -37,7 +37,8 @@ class ScheduleDraftPersistenceTest {
             UUID.randomUUID(),
             UUID.randomUUID(),
             new Window(start, end),
-            10);
+            10,
+            1);
 
     var saved =
         persistence.create(

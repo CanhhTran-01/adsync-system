@@ -112,7 +112,8 @@ class ScheduleConstraintProviderTest {
             UUID.randomUUID(),
             device,
             new Window(campaignStart, campaignEnd),
-            durationSeconds),
+            durationSeconds,
+            1),
         ValueRangeFactory.createTemporalValueRange(
             campaignStart.minusSeconds(1), campaignEnd.plusSeconds(1), 1, ChronoUnit.SECONDS));
   }
