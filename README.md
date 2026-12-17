@@ -184,6 +184,8 @@ Use a signed-in account's access token to list playback logs at `GET /api/v1/pla
 
 `PLAY` supports ready media, including short MP4 videos. The device player supplies codec support. The backend supplies the original uploaded file through a temporary URL.
 
+To transfer a device, use **Thiết bị → Bỏ gán**, confirm, then choose **Gán thiết bị** and enter the next user's email. The API equivalent is `DELETE /api/v1/devices/{deviceId}/assignment?assignmentVersion=<version>` followed by the existing assignment request. The Simulator keeps its device token and stops the previous assignment's playback once it checks in with AdSync.
+
 On upgrade, Flyway preserves devices that were assigned and approved, along with their MQTT configuration and device tokens. Catalog devices with a pending or rejected request become unassigned and can be assigned by an administrator.
 
 ## Run Mosquitto with Dynamic Security for development
@@ -200,7 +202,7 @@ To provision MQTT accounts automatically after assignment, set `ADSYNC_MQTT_PROV
 
 ## Run the browser Simulator
 
-The [browser Simulator](simulator/README.md) plays images and short videos using the same MQTT commands as a device. Enable Dynamic Security and automatic provisioning for this flow. Open `http://localhost:8083/simulator/index.html` and enter the device token issued by an administrator. The Simulator fetches its own MQTT credentials and connects over `ws://127.0.0.1:9002/mqtt` by default.
+The [browser Simulator](simulator_1/README.md) plays images and short videos using the same MQTT commands as a device. Enable Dynamic Security and automatic provisioning for this flow. To test two devices, open `http://localhost:8083/simulator_1/index.html` and `http://localhost:8083/simulator_2/index.html` in separate tabs and enter a different device token in each tab. Both instances fetch their own MQTT credentials and connect over `ws://127.0.0.1:9002/mqtt` by default. The previous URL `/simulator/index.html` remains available.
 
 ## Run the frontend
 
@@ -212,15 +214,15 @@ npm.cmd ci
 npm.cmd run dev
 ```
 
-Open the URL printed by Vite, typically `http://localhost:5173`. During development, Vite forwards `/api` requests to Spring Boot on port `8083`. In `frontend/`, run `npm.cmd run build` to type-check the source and build the frontend to `dist/`. On macOS or Linux, use `npm` in place of `npm.cmd`.
+Open `http://localhost:5180`. During development, Vite forwards API and Simulator requests to Spring Boot on port `8083`. In `frontend/`, run `npm.cmd run build` to type-check the source and build the frontend to `dist/`. On macOS or Linux, use `npm` in place of `npm.cmd`.
 
 With the backend running, sign in through the web app using the configured admin account. The media library supports filename search, type and status filters, pagination, and metadata details. Administrators can view the full library and its uploaders. Sign in as a `USER` to upload and browse your own files. Use **Tài khoản** to see the current profile or sign out. The remember option keeps the session when reloading the current tab. Signing out clears the saved session in that tab.
 
-Open **Thiết bị** to manage the device workflow. Administrators use **Thêm thiết bị**, **Gán thiết bị** and **Cấp token** in the catalog. Users see the devices assigned to them in **Thiết bị của tôi**. On an online device, choose **Phát**, select a ready image or video, and wait for the device acknowledgement.
+Open **Thiết bị** to manage the device workflow and open **Simulator 1** or **Simulator 2**. Administrators use **Thêm thiết bị**, **Gán thiết bị** and **Cấp token** in the catalog. Users see the devices assigned to them in **Thiết bị của tôi**. On an online device, choose **Phát**, select a ready image or video, and wait for the device acknowledgement.
 
 Open **Nhật ký phát** to browse playback results. Choose a device or enter a range of playback start times, then select **Áp dụng**. The page shows times in the browser's local time zone and follows the signed-in account's device permissions.
 
-**Tổng quan** shows device status and recent playback. **Báo cáo** counts recorded playback starts for today, the last 7 days, or the last 30 days, with an optional device filter.
+**Tổng quan** shows the device count and recent playback. Open **Thiết bị** for individual connection statuses. **Báo cáo** counts recorded playback starts for today, the last 7 days, or the last 30 days, with an optional device filter.
 
 Administrators can open **Tài khoản** and select **Tạo tài khoản người dùng**, then assign a device from **Thiết bị**. Sign in as that user to create a campaign and choose its target devices. Open **Lịch phát**, select **Tạo lịch bằng Timefold**, choose campaigns and a time window, and review the draft. Select **Duyệt lịch**, choose **Gửi lịch đến thiết bị**, and confirm the action. The **Xác nhận từ thiết bị** section shows each command's ACK status. For an existing published version, select **Xem lệnh đã gửi** to recover its command list.
 
