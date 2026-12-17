@@ -87,6 +87,8 @@ Invoke-RestMethod -Uri $playlistUrl -Headers $headers
 
 A `USER` can list their own playlists at `GET /api/v1/playlists?page=0&size=20` and open details. Details include the `playlist` metadata and its ordered `items`. Owners can append their own `READY` media, remove a playlist item, or send all current `itemIds` in the desired order to `PATCH /api/v1/playlists/{playlistId}/items/reorder`. Positions start at 1 and remain contiguous after a removal. Reusing media creates a separate playlist item each time.
 
+Use `PATCH /api/v1/playlists/{playlistId}` as the playlist owner to change `name` or `description`. The response contains the updated metadata. Omitted fields keep their values, and `"description": null` clears the description. Use `DELETE /api/v1/playlists/{playlistId}` to remove the playlist and its items while retaining their media in the library. Deletion returns `204 No Content`, or `409 PLAYLIST_IN_USE` when a campaign or schedule entry still references it.
+
 ## Create a campaign draft
 
 Sign in as a `USER`, use that login response for `$login`, and choose a playlist you created. The backend takes ownership from the signed-in account. Existing campaigns linked to an administrator-created playlist can retain and schedule that playlist.
@@ -202,7 +204,7 @@ To provision MQTT accounts automatically after assignment, set `ADSYNC_MQTT_PROV
 
 ## Run the browser Simulator
 
-The [browser Simulator](simulator_1/README.md) plays images and short videos using the same MQTT commands as a device. Enable Dynamic Security and automatic provisioning for this flow. To test two devices, open `http://localhost:8083/simulator_1/index.html` and `http://localhost:8083/simulator_2/index.html` in separate tabs and enter a different device token in each tab. Both instances fetch their own MQTT credentials and connect over `ws://127.0.0.1:9002/mqtt` by default. The previous URL `/simulator/index.html` remains available.
+The [browser Simulator](simulator/README.md) plays images and short videos using the same MQTT commands as a device. Enable Dynamic Security and automatic provisioning for this flow. Open `http://localhost:8083/simulator/index.html` to choose an instance, or open `/simulator/simulator_1/index.html` and `/simulator/simulator_2/index.html` directly. Enter a different device token in each tab to test two devices. Both instances fetch their own MQTT credentials and connect over `ws://127.0.0.1:9002/mqtt` by default. The old `/simulator_1/index.html` and `/simulator_2/index.html` URLs redirect to their respective pages.
 
 ## Run the frontend
 
@@ -226,7 +228,7 @@ Open **Nhật ký phát** to browse playback results. Choose a device or enter a
 
 Administrators can open **Tài khoản** and select **Tạo tài khoản người dùng**, then assign a device from **Thiết bị**. Sign in as that user to create a campaign and choose its target devices. Open **Lịch phát**, select **Tạo lịch bằng Timefold**, choose campaigns and a time window, and review the draft. Select **Duyệt lịch**, choose **Gửi lịch đến thiết bị**, and confirm the action. The **Xác nhận từ thiết bị** section shows each command's ACK status. For an existing published version, select **Xem lệnh đã gửi** to recover its command list.
 
-As a `USER`, open **Playlist** to create playlists, add your own ready media, and remove items. Reorder by dragging the handle or using the up and down buttons, then select **Lưu thứ tự** to save the new order.
+As a `USER`, open **Playlist** to create playlists, add your own ready media, and remove items. Reorder by dragging the handle or using the up and down buttons, then select **Lưu thứ tự** to save the new order. In the playlist details, choose **Sửa playlist** to edit the name and description or **Xóa playlist** to confirm deletion.
 
 ## AI workflows
 
