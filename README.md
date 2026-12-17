@@ -171,6 +171,8 @@ An `ADMIN` provisions `USER` accounts and assigns devices by email. A `USER` can
 
 As `ADMIN`, add a device to the catalog with `POST /api/v1/devices/catalog` and `{"deviceCode":"screen-01","name":"Lobby screen"}`.
 
+To edit a catalog device, choose **Chỉnh sửa** in **Thiết bị** or send `PATCH /api/v1/devices/{deviceId}` as `ADMIN`. Send `name`, `deviceCode`, or both. The endpoint returns the updated device. Codes are normalized to lowercase and a duplicate code returns `409 DEVICE_CODE_EXISTS`. Device connections use the device UUID and its existing credentials.
+
 1. As `ADMIN`, call `POST /api/v1/users` with `email`, `displayName` and `password` to provision a `USER`, or use an existing active `USER` account.
 2. As `ADMIN`, call `PUT /api/v1/devices/{deviceId}/assignment` with `{"email":"user@example.com"}`. The first assignment queues MQTT provisioning. The same user can sign in and see the device in `GET /api/v1/devices?page=0&size=20`. An assignment to another user returns `409 DEVICE_ALREADY_ASSIGNED`.
 3. Enable the automatic provisioning worker and the Dynamic Security broker as described below. As `ADMIN`, call `POST /api/v1/devices/{deviceId}/api-token` and save the returned device token. To replace the token, call the same endpoint or choose **Cấp token** again. Each successful issuance invalidates the previous token, so update the device or Simulator with the latest token.
@@ -227,6 +229,8 @@ Open **Nhật ký phát** to browse playback results. Choose a device or enter a
 **Tổng quan** shows the device count and recent playback. Open **Thiết bị** for individual connection statuses. **Báo cáo** counts recorded playback starts for today, the last 7 days, or the last 30 days, with an optional device filter.
 
 Administrators can open **Tài khoản** and select **Tạo tài khoản người dùng**, then assign a device from **Thiết bị**. Sign in as that user to create a campaign and choose its target devices. Open **Lịch phát**, select **Tạo lịch bằng Timefold**, choose campaigns and a time window, and review the draft. Select **Duyệt lịch**, choose **Gửi lịch đến thiết bị**, and confirm the action. The **Xác nhận từ thiết bị** section shows each command's ACK status. For an existing published version, select **Xem lệnh đã gửi** to recover its command list.
+
+Select multiple campaigns from the same account to schedule them in one draft. Timefold prevents time overlaps on each device and allows different devices to play at the same time. In **Lượt phát theo thiết bị**, select **Phát đồng thời** to review entries whose planned times overlap another device's entries.
 
 As a `USER`, open **Playlist** to create playlists, add your own ready media, and remove items. Reorder by dragging the handle or using the up and down buttons, then select **Lưu thứ tự** to save the new order. In the playlist details, choose **Sửa playlist** to edit the name and description or **Xóa playlist** to confirm deletion.
 
