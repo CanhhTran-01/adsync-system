@@ -1,0 +1,25 @@
+.reconciliation-form select, .reconciliation-period-inputs input {
+  min-width: 0;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 8px;
+  border: 1px solid var(--outline);
+  border-radius: var(--radius-panel);
+  background: var(--surface-card);
+  color: var(--text);
+  font: inherit;
+}
+
+.reconciliation-period-inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.reconciliation-period-inputs label { display: grid; gap: 5px; }
+.reconciliation-form .panel-skeleton, .reconciliation-form .panel-feedback { padding: 0; }
+.reconciliation-campaign-name { overflow-wrap: anywhere; }
+
+.reconciliation-devices { min-width: 0; border: 1px solid var(--outline); border-radius: var(--radius-panel); }
+.reconciliation-table { font-size: 0.8125rem; }
+.reconciliation-table th, .reconciliation-table td { padding: 8px 10px; }
+.reconciliation-table th { white-space: nowrap; }
+.reconciliation-table td { font-variant-numeric: tabular-nums; }
+.reconciliation-table [data-negative="true"] { color: var(--error); }
+
+@media (max-width: 490px) { .reconciliation-period-inputs { grid-template-columns: minmax(0, 1fr); } }

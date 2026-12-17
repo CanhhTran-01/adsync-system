@@ -7,13 +7,14 @@ import { requestSchedules, scheduleError } from "./api";
 import type { ScheduleDetail } from "./api";
 import { ScheduleDetailPanel, ScheduleStatus } from "./ScheduleDetailPanel";
 import { ScheduleTime } from "./ScheduleEntries";
-import { ScheduleTools } from "./ScheduleTools";
+import { ScheduleOptimizer } from "./ScheduleOptimizer";
 import "./schedules.css";
 
 export function SchedulesPage(access: ActionAccess) {
   const [page, setPage] = useState(0);
   const [active, setActive] = useState<string>();
   const [draft, setDraft] = useState<ScheduleDetail>();
+  const [optimizing, setOptimizing] = useState(false);
   const load = useCallback((signal: AbortSignal) => requestSchedules(access.accessToken, page, signal),
     [access.accessToken, page]);
   const { state, previousData, refresh } = useApiQuery(load, access.onSessionExpired);
@@ -22,6 +23,7 @@ export function SchedulesPage(access: ActionAccess) {
   const selectedId = active ?? pager?.items[0]?.scheduleVersionId;
 
   function finishDraft(created: ScheduleDetail) {
+    setOptimizing(false);
     setDraft(created);
     setActive(created.scheduleVersionId);
     setPage(0);
@@ -30,7 +32,13 @@ export function SchedulesPage(access: ActionAccess) {
   }
 
   return <div className="schedules-page">
-    <ScheduleTools {...access} onCreated={finishDraft} />
+    <div className="operations-toolbar">
+      <p className="operations-note">Tạo bản nháp, duyệt lịch và theo dõi xác nhận từ thiết bị.</p>
+      <button className="media-button" type="button" aria-haspopup="dialog" onClick={() => setOptimizing(true)}>
+        Tạo lịch bằng Timefold
+      </button>
+    </div>
+    {optimizing && <ScheduleOptimizer {...access} onDismiss={() => setOptimizing(false)} onCreated={finishDraft} />}
     <div className="schedule-layout">
       <section className="operations-panel schedule-history" aria-labelledby="schedule-history-heading">
         <header className="operations-panel-header">

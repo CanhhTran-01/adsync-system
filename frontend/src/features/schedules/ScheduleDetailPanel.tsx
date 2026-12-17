@@ -21,7 +21,7 @@ export function ScheduleStatus({ value }: { value: ScheduleVersion["status"] }) 
 export function ScheduleDetailPanel({ id, unassigned, onUpdated, ...access }: ActionAccess & {
   id: string;
   unassigned?: UnassignedPlayback[];
-  onUpdated: () => void;
+  onUpdated?: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
   const [receipt, setReceipt] = useState<SchedulePublication>();
@@ -35,7 +35,7 @@ export function ScheduleDetailPanel({ id, unassigned, onUpdated, ...access }: Ac
   function approve() {
     void action.run((signal) => approveSchedule(access.accessToken, id, signal), () => {
       access.onToast({ tone: "success", message: "Đã duyệt phiên bản lịch." });
-      onUpdated();
+      onUpdated?.();
       refresh();
     }, (error) => scheduleError(error, "Không duyệt được lịch. Hãy thử lại."));
   }
@@ -46,7 +46,7 @@ export function ScheduleDetailPanel({ id, unassigned, onUpdated, ...access }: Ac
       setConfirming(false);
       if (!recover) {
         access.onToast({ tone: "success", message: "Đã chuyển lịch vào hàng đợi gửi đến thiết bị." });
-        onUpdated();
+        onUpdated?.();
         refresh();
       }
     }, (error) => scheduleError(error, recover ? "Không tải được lệnh đã gửi." : "Không gửi được lịch. Hãy thử lại."));

@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from "react";
 import type { ReactNode } from "react";
-import type { WorkspaceAccess } from "../../api/useApiAction";
+import type { ActionAccess, WorkspaceAccess } from "../../api/useApiAction";
 import { useApiQuery } from "../../api/useApiQuery";
 import { PanelFeedback, PanelSkeleton } from "../../components/PanelFeedback";
 import { deviceErrorMessage, requestDevices } from "../devices/api";
@@ -15,7 +15,7 @@ import "./dashboard.css";
 const number = new Intl.NumberFormat("vi-VN");
 const statusPoll = { interval: 15_000 };
 
-export function DashboardPage({ isAdmin, ...access }: WorkspaceAccess & { isAdmin: boolean }) {
+export function DashboardPage({ isAdmin, ...access }: ActionAccess & { isAdmin: boolean }) {
   const { accessToken, onSessionExpired } = access;
   const loadDevices = useCallback((signal: AbortSignal) => requestDevices(accessToken, 0, signal, 5), [accessToken]);
   const devices = useApiQuery(loadDevices, onSessionExpired, 0, statusPoll);

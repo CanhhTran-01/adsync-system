@@ -226,11 +226,13 @@ Administrators can open **Tài khoản** and select **Tạo tài khoản ngườ
 
 As a `USER`, open **Playlist** to create playlists, add your own ready media, and remove items. Reorder by dragging the handle or using the up and down buttons, then select **Lưu thứ tự** to save the new order.
 
-## Planned AI workflows
+## AI workflows
 
-1. **AI-assisted scheduling.** Interpret a Vietnamese request, confirm the campaign and time window, and use Timefold to create a draft for review. Stream an explanation alongside the saved draft. The user approves the draft and confirms publication.
-2. **AI operations summary.** Summarize device status, schedule acknowledgements, and playback when the user runs the tool.
-3. **AI campaign playback reconciliation.** Explain the campaign target, planned and completed playbacks, remaining playbacks, and notable differences by device.
+Open **AdSync AI** and choose the workflow tab. Select a result label to open its metrics and explanation. Completed operations and reconciliation reports can be reopened or deleted in **Lịch sử phiên**.
+
+1. **AI-assisted scheduling.** As a `USER`, choose **Lập lịch phát**, enter a Vietnamese request, and confirm the campaign and time window. Timefold creates a draft. Open the draft to review, approve, and confirm publication. Saved versions are also available from **Lịch phát**.
+2. **AI operations summary.** Choose **Tóm tắt vận hành** and select **Chạy tóm tắt**. The report streams device status, schedule ACK, and playback activity for the previous 24 hours. Administrators see system-wide totals, and users see totals for their assigned devices.
+3. **AI campaign playback reconciliation.** As a `USER`, choose **Đối soát lượt phát** and open **Chọn chiến dịch và kỳ đối soát**. Compare planned plays from acknowledged schedules and recorded completed plays per device. Open **Lượt hoàn tất** to see what remains toward the campaign target.
 
 Spring Boot controls each workflow, checks account permissions, and calculates metrics. Local Ollama handles language input and explains the results.
 

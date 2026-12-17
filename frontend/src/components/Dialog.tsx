@@ -3,11 +3,12 @@ import type { ReactNode } from "react";
 
 import "./dialog.css";
 
-export function Dialog({ title, onDismiss, children, busy = false }: {
+export function Dialog({ title, onDismiss, children, busy = false, wide = false }: {
   title: string;
   onDismiss: () => void;
   children: ReactNode;
   busy?: boolean;
+  wide?: boolean;
 }) {
   const panel = useRef<HTMLDialogElement>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -27,7 +28,7 @@ export function Dialog({ title, onDismiss, children, busy = false }: {
   }, []);
 
   return (
-    <dialog ref={panel} className="app-dialog" aria-labelledby={titleId}
+    <dialog ref={panel} className={wide ? "app-dialog app-dialog--wide" : "app-dialog"} aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();
         if (!busy) onDismiss();

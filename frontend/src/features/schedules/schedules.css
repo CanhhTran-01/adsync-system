@@ -72,18 +72,10 @@
 .schedule-optimize > .operations-actions, .schedule-confirm > .operations-actions { justify-content: flex-end; }
 .schedule-detail .operations-table { min-width: 36rem; }
 
-.schedule-ai-preview { display: grid; gap: 10px; padding: 12px 16px; }
-.schedule-ai-preview .operations-actions { justify-content: flex-end; }
-.schedule-ai-preview .schedule-explanation-header { justify-content: space-between; }
-.schedule-explanation-header h2 { margin: 0; font-size: 0.9375rem; font-weight: 600; }
-.schedule-ai-steps { display: grid; gap: 8px; list-style: none; margin: 0; padding: 0; }
-.schedule-ai-step-label { display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 600; }
-.schedule-ai-check { color: var(--primary); animation: schedule-ai-check-in 150ms ease-out; }
-.schedule-ai-comment { margin: 4px 0 0; color: var(--text-muted); overflow-wrap: anywhere; }
 .schedule-suggestions { display: grid; justify-items: start; gap: 8px; margin-bottom: 8px; }
 .schedule-suggestions .identity-field { width: 100%; }
 .schedule-optimize--ai > .operations-actions { position: sticky; bottom: 0; padding-top: 8px; background: var(--surface-card); }
-.schedule-optimize textarea, .schedule-suggestions select {
+.schedule-suggestions select {
   width: 100%;
   min-height: 36px;
   padding: 7px 9px;
@@ -93,10 +85,6 @@
   color: var(--text);
   font: inherit;
 }
-.schedule-optimize textarea { resize: vertical; }
-
-@keyframes schedule-ai-check-in { from { opacity: 0; transform: scale(0.8); } to { opacity: 1; transform: scale(1); } }
-@media (prefers-reduced-motion: reduce) { .schedule-ai-check { animation: none; } }
 
 @media (max-width: 850px) { .schedule-layout { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 420px) { .schedule-window { grid-template-columns: minmax(0, 1fr); } }

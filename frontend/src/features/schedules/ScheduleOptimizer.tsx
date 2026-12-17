@@ -29,7 +29,8 @@ export function ScheduleOptimizer({ onDismiss, onCreated, preview, ...access }: 
   const [selected, setSelected] = useState(() => new Map(matches.flatMap((match) =>
     match.status === "MATCHED" ? match.candidates.map(({ campaignId, name }) => [campaignId, name] as const) : [])));
   const [window, setWindow] = useState(initialWindow);
-  const [showCatalog, setShowCatalog] = useState(!preview || !matches.length || matches.some((match) => match.status === "NOT_FOUND"));
+  const [showCatalog, setShowCatalog] = useState(false);
+  const [showSelected, setShowSelected] = useState(false);
   const [errors, setErrors] = useState<ScheduleErrors>({});
   const action = useApiAction(access);
 
@@ -99,21 +100,19 @@ export function ScheduleOptimizer({ onDismiss, onCreated, preview, ...access }: 
             </label>)}
           {matches.filter((match) => match.status === "NOT_FOUND").map((match) =>
             <p key={match.requestedName} className="operations-note">Không tìm thấy «{match.requestedName}». Chọn chiến dịch trong danh sách.</p>)}
-          <button type="button" className="media-button" aria-expanded={showCatalog} onClick={() => setShowCatalog(!showCatalog)}>
-            {showCatalog ? "Ẩn danh sách chiến dịch" : "Chọn chiến dịch khác"}
+          <button type="button" className="media-button" aria-haspopup="dialog" onClick={() => setShowCatalog(true)}>
+            {selected.size ? "Chọn chiến dịch khác" : "Chọn chiến dịch"}
           </button>
         </div>}
-        {showCatalog && <ScheduleCampaignCatalog {...access} selected={selected} onToggle={toggle} />}
-        {selected.size > 0 && <details className="schedule-selected" open={preview ? true : undefined}>
-          <summary>Xem chiến dịch đã chọn</summary>
-          <ul>
-            {Array.from(selected, ([id, name]) => <li key={id}>
-              <span>{name}</span>
-              <button className="media-button" type="button" aria-label={`Bỏ chọn ${name}`}
-                onClick={() => toggle(id, name)}>Bỏ chọn</button>
-            </li>)}
-          </ul>
-        </details>}
+        {!preview && <ScheduleCampaignCatalog {...access} selected={selected} onToggle={toggle} />}
+        {selected.size > 0 && (preview
+          ? <button className="media-button" type="button" aria-haspopup="dialog" onClick={() => setShowSelected(true)}>
+            Xem {selected.size} chiến dịch đã chọn
+          </button>
+          : <details className="schedule-selected">
+            <summary>Xem chiến dịch đã chọn</summary>
+            <SelectedCampaigns selected={selected} onRemove={toggle} />
+          </details>)}
         {errors.campaignIds && <p id="schedule-campaign-error" className="identity-field-error" role="alert">
           {errors.campaignIds}</p>}
       </fieldset>
@@ -141,7 +140,30 @@ export function ScheduleOptimizer({ onDismiss, onCreated, preview, ...access }: 
         </button>
       </div>
     </form>
+    {showCatalog && <Dialog title="Chọn chiến dịch" onDismiss={() => setShowCatalog(false)}>
+      <div className="schedule-optimize">
+        <ScheduleCampaignCatalog {...access} selected={selected} onToggle={toggle} />
+        <div className="operations-actions">
+          <button type="button" className="media-button media-button--primary" onClick={() => setShowCatalog(false)}>Xong</button>
+        </div>
+      </div>
+    </Dialog>}
+    {showSelected && <Dialog title="Chiến dịch đã chọn" onDismiss={() => setShowSelected(false)}>
+      {selected.size ? <div className="schedule-selected">
+        <SelectedCampaigns selected={selected} onRemove={toggle} />
+      </div> : <p className="operations-note">Chưa chọn chiến dịch.</p>}
+    </Dialog>}
   </Dialog>;
+}
+
+function SelectedCampaigns({ selected, onRemove }: { selected: Map<string, string>; onRemove: (id: string, name: string) => void }) {
+  return <ul>
+    {Array.from(selected, ([id, name]) => <li key={id}>
+      <span>{name}</span>
+      <button className="media-button" type="button" aria-label={`Bỏ chọn ${name}`}
+        onClick={() => onRemove(id, name)}>Bỏ chọn</button>
+    </li>)}
+  </ul>;
 }
 
 function ScheduleCampaignCatalog({ accessToken, onSessionExpired, selected, onToggle }: ActionAccess & {

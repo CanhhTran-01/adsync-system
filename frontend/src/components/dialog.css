@@ -9,6 +9,7 @@
 }
 
 .app-dialog[open] { animation: app-dialog-in 180ms ease-out; }
+.app-dialog--wide { width: min(calc(100% - 32px), 56rem); }
 .app-dialog::backdrop { background: rgb(25 28 25 / 28%); }
 
 .app-dialog-header {

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
+import { AiPage } from "../features/ai/AiPage";
 import { CampaignsPage } from "../features/campaigns/CampaignsPage";
 import { DashboardPage } from "../features/dashboard/DashboardPage";
 import { AccountView } from "../features/identity/AccountView";
@@ -35,6 +36,7 @@ function activePage() {
     case "#lich-phat": return "schedules";
     case "#nhat-ky-phat": return "playbackLogs";
     case "#bao-cao": return "reports";
+    case "#ai": return "ai";
     case "#tai-khoan": return "account";
     default: return "dashboard";
   }
@@ -43,7 +45,7 @@ function activePage() {
 const pageTitles = {
   dashboard: "Tổng quan",
   media: "Thư viện media", playlists: "Playlist", campaigns: "Chiến dịch", devices: "Thiết bị",
-  schedules: "Lịch phát", playbackLogs: "Nhật ký phát", reports: "Báo cáo lượt phát", account: "Tài khoản của bạn",
+  schedules: "Lịch phát", playbackLogs: "Nhật ký phát", reports: "Báo cáo lượt phát", ai: "AdSync AI", account: "Tài khoản của bạn",
 };
 
 const navigation = [
@@ -55,6 +57,7 @@ const navigation = [
   { page: "devices", hash: "#thiet-bi", label: "Thiết bị" },
   { page: "playbackLogs", hash: "#nhat-ky-phat", label: "Nhật ký phát" },
   { page: "reports", hash: "#bao-cao", label: "Báo cáo" },
+  { page: "ai", hash: "#ai", label: "AdSync AI" },
   { page: "account", hash: "#tai-khoan", label: "Tài khoản" },
 ] as const satisfies ReadonlyArray<{ page: keyof typeof pageTitles; hash: string; label: string; usersOnly?: boolean }>;
 
@@ -81,10 +84,10 @@ export function Workspace({ profile, accessToken, onSignOut, onSessionExpired, o
           <span className="workspace-role">{isAdmin ? "Quản trị viên" : "Người dùng"}</span>
         </div>
       </header>
-      <main className="workspace-main" aria-labelledby="workspace-title">
+      <main className={page === "ai" ? "workspace-main workspace-main--ai" : "workspace-main"} aria-labelledby="workspace-title">
         <h1 ref={heading} id="workspace-title" tabIndex={-1}>{pageTitles[page]}</h1>
         {page === "dashboard" && <DashboardPage accessToken={accessToken} isAdmin={isAdmin}
-          onSessionExpired={onSessionExpired} />}
+          onSessionExpired={onSessionExpired} onToast={onToast} />}
         {page === "media" && <MediaLibrary accessToken={accessToken} canUpload={!isAdmin}
           onSessionExpired={onSessionExpired} onToast={onToast} />}
         {page === "playlists" && <PlaylistLibrary accessToken={accessToken} canEdit={!isAdmin}
@@ -97,6 +100,8 @@ export function Workspace({ profile, accessToken, onSignOut, onSessionExpired, o
           onSessionExpired={onSessionExpired} onToast={onToast} />}
         {page === "playbackLogs" && <PlaybackLogsPage accessToken={accessToken} onSessionExpired={onSessionExpired} />}
         {page === "reports" && <ReportsPage accessToken={accessToken} onSessionExpired={onSessionExpired} />}
+        {page === "ai" && <AiPage accessToken={accessToken} isAdmin={isAdmin}
+          onSessionExpired={onSessionExpired} onToast={onToast} />}
         {page === "account" && (
           <section className="workspace-account" aria-labelledby="workspace-title">
             <AccountView profile={profile} onSignOut={onSignOut} accessToken={accessToken}
