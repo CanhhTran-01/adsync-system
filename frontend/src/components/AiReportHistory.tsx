@@ -13,7 +13,9 @@ type Props<T extends Entry> = WorkspaceAccess & {
   onDelete: (entry: T) => void;
 };
 
-const dateTime = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" });
+const dateTime = new Intl.DateTimeFormat("vi-VN", {
+  day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
 
 export function formatAiReportTime(value: string) {
   return dateTime.format(new Date(value));
@@ -38,9 +40,9 @@ function HistoryList<T extends Entry>({ accessToken, onSessionExpired, activeId,
           const date = formatAiReportTime(entry.window.to);
           const label = entry.campaignName ? `${entry.campaignName}, ${date}` : date;
           return <li key={entry.id}>
-            <button className="media-button" type="button" aria-label={`Mở phiên ${label}`}
+            <button className="media-button" type="button" aria-label={`Mở phiên ${label}`} title={entry.campaignName}
               aria-pressed={entry.id === activeId} disabled={busy} onClick={() => onSelect(entry.id)}>
-              {entry.campaignName ? <span className="ai-history-title">{entry.campaignName}<small>{date}</small></span> : date}
+              <time dateTime={entry.window.to}>{date}</time>
             </button>
             <button className="media-button" type="button" aria-label={`Xóa phiên ${label}`}
               disabled={busy} onClick={() => onDelete(entry)}>Xóa</button>

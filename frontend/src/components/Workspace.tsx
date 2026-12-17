@@ -67,9 +67,10 @@ export function Workspace({ profile, accessToken, onSignOut, onSessionExpired, o
   const links = navigation.filter((link) => !isAdmin || !("usersOnly" in link));
   const page = links.some((link) => link.page === active) ? active : "dashboard";
   const heading = useRef<HTMLHeadingElement>(null);
+  const aiMain = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    heading.current?.focus({ preventScroll: true });
+    (page === "ai" ? aiMain.current : heading.current)?.focus({ preventScroll: true });
   }, [page]);
 
   return (
@@ -84,8 +85,10 @@ export function Workspace({ profile, accessToken, onSignOut, onSessionExpired, o
           <span className="workspace-role">{isAdmin ? "Quản trị viên" : "Người dùng"}</span>
         </div>
       </header>
-      <main className={page === "ai" ? "workspace-main workspace-main--ai" : "workspace-main"} aria-labelledby="workspace-title">
-        <h1 ref={heading} id="workspace-title" tabIndex={-1}>{pageTitles[page]}</h1>
+      <main className={page === "ai" ? "workspace-main workspace-main--ai" : "workspace-main"}
+        ref={page === "ai" ? aiMain : undefined} tabIndex={page === "ai" ? -1 : undefined}
+        aria-label={page === "ai" ? pageTitles.ai : undefined} aria-labelledby={page === "ai" ? undefined : "workspace-title"}>
+        {page !== "ai" && <h1 ref={heading} id="workspace-title" tabIndex={-1}>{pageTitles[page]}</h1>}
         {page === "dashboard" && <DashboardPage accessToken={accessToken} isAdmin={isAdmin}
           onSessionExpired={onSessionExpired} onToast={onToast} />}
         {page === "media" && <MediaLibrary accessToken={accessToken} canUpload={!isAdmin}

@@ -1,26 +1,32 @@
 import { PanelSkeleton } from "../../components/PanelFeedback";
 import { formatAiReportTime } from "../../components/AiReportHistory";
-import { AiReportSteps } from "./AiReportSteps";
+import { AiReportSteps, AiSaveStatus } from "./AiReportSteps";
 import { AiRequest } from "./AiWorkbench";
+import { OperationsDetailList } from "./OperationsDetailList";
 import { summarySteps } from "./operationsSummaryApi";
-import type { Facts, SummaryStep, SummaryWindow } from "./operationsSummaryApi";
+import type { Details, Facts, SummaryStep, SummaryWindow } from "./operationsSummaryApi";
 
 export type SummaryView = {
   id?: string;
   window?: SummaryWindow;
   note: string;
   facts: Partial<Facts>;
+  details?: Partial<Details> | null;
   progress: Partial<Record<SummaryStep, "started" | "completed">>;
   explanations: Partial<Record<SummaryStep, string>>;
+  restored?: boolean;
   saving: boolean;
 };
 
 const number = new Intl.NumberFormat("vi-VN");
-const titles: Record<SummaryStep, string> = {
-  DEVICES: "Trạng thái thiết bị",
-  ACKNOWLEDGEMENTS: "Xác nhận lịch",
-  PLAYBACK: "Hoạt động phát",
-  SUMMARY: "Điểm đáng chú ý",
+const labels = {
+  DEVICES: { title: "Trạng thái thiết bị", started: "Đang kiểm tra trạng thái thiết bị…",
+    completed: "Đã kiểm tra trạng thái thiết bị" },
+  ACKNOWLEDGEMENTS: { title: "Xác nhận lịch", started: "Đang kiểm tra xác nhận lịch…",
+    completed: "Đã kiểm tra xác nhận lịch" },
+  PLAYBACK: { title: "Hoạt động phát", started: "Đang tổng hợp lượt phát…", completed: "Đã tổng hợp lượt phát" },
+  SUMMARY: { title: "Điểm đáng chú ý", started: "Đang tổng hợp các điểm đáng chú ý…",
+    completed: "Đã thu thập dữ liệu để tóm tắt" },
 };
 
 export function OperationsSummaryReport({ view, busy, failure, retry }: {
@@ -36,13 +42,17 @@ export function OperationsSummaryReport({ view, busy, failure, retry }: {
       <time dateTime={view.window.to}>{formatAiReportTime(view.window.to)}</time>
     </p> : busy && <PanelSkeleton label="Đang mở báo cáo vận hành" lines={1} />}
     {view.note && <AiRequest key={view.note} label="Ghi chú" text={view.note} />}
-    {view.window && <AiReportSteps busy={busy} steps={summarySteps.map((step) => ({
-      id: step, title: titles[step], status: view.progress[step], explanation: view.explanations[step],
-      metric: stepMetric(step, view.facts), details: () => <StepMetrics step={step} facts={view.facts} />,
-    }))} />}
+    {view.window && <AiReportSteps busy={busy} restored={view.restored ? summarySteps.length : 0}
+      after={<AiSaveStatus saved={Boolean(view.id)} saving={view.saving && busy} restored={view.restored} />}
+      steps={summarySteps.map((step) => {
+      const metric = stepMetric(step, view.facts);
+      return { id: step, ...labels[step], status: view.progress[step], explanation: view.explanations[step],
+        metric, details: metric ? () => <>
+          <StepMetrics step={step} facts={view.facts} />
+          <OperationsDetailList step={step} facts={view.facts} details={view.details} />
+        </> : undefined };
+    })} />}
     <div className="operations-summary-result" aria-live="polite">
-      {view.id && <span>Đã lưu kết quả làm việc</span>}
-      {view.saving && busy && <span>Đang lưu kết quả làm việc…</span>}
       {failure && <div className="operations-actions">
         <p role="alert">{failure}</p><button className="media-button" type="button" onClick={retry}>Thử lại</button>
       </div>}

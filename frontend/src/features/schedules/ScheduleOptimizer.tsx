@@ -10,17 +10,20 @@ import { localDateTime } from "../campaigns/campaignForm";
 import { PlaylistPager } from "../playlists/PlaylistPager";
 import type { CampaignMatch, SchedulingPreview } from "./scheduleAiApi";
 import { optimizeSchedule, scheduleError } from "./api";
-import type { ScheduleDetail } from "./api";
+import type { OptimizeRequest, ScheduleDetail } from "./api";
 import { parseScheduleForm } from "./scheduleForm";
 import type { ScheduleErrors } from "./scheduleForm";
 
 const date = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" });
 
-export function ScheduleOptimizer({ onDismiss, onCreated, preview, ...access }: ActionAccess & {
+type OptimizerProps = ActionAccess & {
   onDismiss: () => void;
-  onCreated: (draft: ScheduleDetail) => void;
-  preview?: SchedulingPreview;
-}) {
+} & (
+  | { preview?: never; onConfirm?: never; onCreated: (draft: ScheduleDetail) => void }
+  | { preview: SchedulingPreview; onConfirm: (input: OptimizeRequest) => void; onCreated?: never }
+);
+
+export function ScheduleOptimizer({ onDismiss, onCreated, onConfirm, preview, ...access }: OptimizerProps) {
   const matches = preview?.campaigns ?? [];
   const initialWindow = {
     startAt: preview?.startAt ? localDateTime(preview.startAt) : "",
@@ -76,8 +79,9 @@ export function ScheduleOptimizer({ onDismiss, onCreated, preview, ...access }: 
       return;
     }
     setErrors({});
-    void action.run((signal) => optimizeSchedule(access.accessToken, parsed.input, signal), onCreated,
-      (error) => scheduleError(error, "Không tạo được lịch. Hãy thử chạy lại Timefold."));
+    if (onConfirm) onConfirm(parsed.input);
+    else if (onCreated) void action.run((signal) => optimizeSchedule(access.accessToken, parsed.input, signal), onCreated,
+        (error) => scheduleError(error, "Không tạo được lịch. Hãy thử chạy lại Timefold."));
   }
 
   return <Dialog title={preview ? "Xác nhận lịch bằng AI" : "Tạo bản nháp bằng Timefold"}

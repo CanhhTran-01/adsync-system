@@ -1,141 +1,162 @@
 import { useState } from "react";
-import { ApiRequestError } from "../../api/request";
 import { useApiAction } from "../../api/useApiAction";
 import type { ActionAccess } from "../../api/useApiAction";
+import { AiReportHistory, formatAiReportTime } from "../../components/AiReportHistory";
 import { Dialog } from "../../components/Dialog";
-import { PanelFeedback, PanelSkeleton } from "../../components/PanelFeedback";
+import { PanelFeedback } from "../../components/PanelFeedback";
 import { scheduleError } from "../schedules/api";
-import type { ScheduleDetail } from "../schedules/api";
-import { requestDraftExplanation, requestSchedulingPreview } from "../schedules/scheduleAiApi";
-import type { PreviewStep, PreviewUpdate, SchedulingPreview } from "../schedules/scheduleAiApi";
+import type { OptimizeRequest } from "../schedules/api";
+import {
+  deleteSavedScheduling, requestSavedScheduling, requestSchedulingDraft, requestSchedulingHistory,
+  requestSchedulingPreview,
+} from "../schedules/scheduleAiApi";
+import type { PreviewUpdate, SavedScheduling, SchedulingDraftUpdate, SchedulingEntry } from "../schedules/scheduleAiApi";
 import { ScheduleDetailPanel } from "../schedules/ScheduleDetailPanel";
 import { ScheduleOptimizer } from "../schedules/ScheduleOptimizer";
-import { AiReportSteps } from "./AiReportSteps";
-import { AiRequest, AiWorkbench } from "./AiWorkbench";
-
-type Step = { status: "started" | "completed"; text: string };
-const steps = [
-  { id: "campaigns", title: "Đối chiếu chiến dịch" },
-  { id: "window", title: "Kiểm tra khung giờ" },
-] as const;
+import { AiSchedulingReport } from "./AiSchedulingReport";
+import type { SchedulingView } from "./AiSchedulingReport";
+import { AiWorkbench } from "./AiWorkbench";
 
 export function AiSchedulingTool(access: ActionAccess) {
-  const [dialog, setDialog] = useState<"confirm" | "draft" | "explanation">();
+  const [dialog, setDialog] = useState<"confirm" | "draft">();
   const [text, setText] = useState("");
-  const [submitted, setSubmitted] = useState("");
-  const [progress, setProgress] = useState<Partial<Record<PreviewStep, Step>>>({});
-  const [preview, setPreview] = useState<SchedulingPreview>();
-  const [draft, setDraft] = useState<ScheduleDetail>();
-  const [explanation, setExplanation] = useState("");
+  const [view, setView] = useState<SchedulingView>();
+  const [confirmation, setConfirmation] = useState<OptimizeRequest>();
+  const [deleting, setDeleting] = useState<SchedulingEntry>();
+  const [revision, setRevision] = useState(0);
+  const [runNumber, setRunNumber] = useState(0);
   const analysis = useApiAction(access);
-  const commentary = useApiAction(access);
+  const drafting = useApiAction(access);
+  const history = useApiAction(access);
+  const remove = useApiAction(access);
+  const working = analysis.busy || drafting.busy;
+  const busy = working || history.busy || remove.busy;
 
   function reset() {
-    commentary.cancel();
-    commentary.clearError();
     analysis.clearError();
+    drafting.clearError();
+    history.clearError();
     setDialog(undefined);
-    setDraft(undefined);
-    setPreview(undefined);
-    setSubmitted("");
+    setView(undefined);
+    setConfirmation(undefined);
     setText("");
-    setProgress({});
-  }
-
-  function handleUpdate(update: PreviewUpdate) {
-    if (update.type === "preview") {
-      setPreview(update.preview);
-      return;
-    }
-    setProgress((current) => {
-      const step = current[update.step];
-      const next = update.type === "step"
-        ? { status: update.status, text: step?.text ?? "" }
-        : { status: step?.status ?? "started", text: (step?.text ?? "") + update.text } as const;
-      return { ...current, [update.step]: next };
-    });
   }
 
   function requestPreview(request: string) {
-    if (!request || analysis.busy) return;
+    if (!request || busy) return;
     reset();
-    setSubmitted(request);
-    setProgress({ campaigns: { status: "started", text: "" } });
-    void analysis.run((signal) => requestSchedulingPreview(access.accessToken, request, signal, handleUpdate),
-      setPreview, (error) => scheduleError(error, "Không xem trước được lịch AI. Hãy thử lại."));
+    setRunNumber((value) => value + 1);
+    setView({ request, saving: false, saved: false, steps: { campaigns: { status: "started", text: "" } } });
+    void analysis.run(
+      (signal) => requestSchedulingPreview(access.accessToken, request, signal,
+        (update) => setView((current) => current && previewUpdate(current, update))),
+      (result) => {
+        setView((current) => current && { ...current, ...result });
+        setRevision((value) => value + 1);
+      },
+      (error) => scheduleError(error, "Không xem trước được lịch AI. Hãy thử lại."),
+    );
   }
 
-  function explainDraft(draftId: string) {
-    setExplanation("");
-    void commentary.run((signal) => requestDraftExplanation(access.accessToken, draftId, signal, setExplanation),
-      setExplanation, draftExplanationError);
-  }
-
-  function finishDraft(created: ScheduleDetail) {
-    analysis.cancel();
-    analysis.clearError();
-    setPreview(undefined);
+  function draft(input?: OptimizeRequest) {
+    const id = view?.id;
+    if (!id || busy) return;
     setDialog(undefined);
-    setDraft(created);
-    access.onToast({ tone: "success", message: `Đã tạo bản nháp phiên bản ${created.versionNumber}.` });
-    explainDraft(created.scheduleVersionId);
+    setConfirmation(input);
+    setRunNumber((value) => value + 1);
+    setView((current) => current && { ...current, saving: false, saved: false, restored: 2,
+      steps: { ...current.steps, draft: { status: "started", text: "" } } });
+    void drafting.run(
+      (signal) => requestSchedulingDraft(access.accessToken, id, input, signal,
+        (update) => setView((current) => current && draftUpdate(current, update))),
+      (explanation) => {
+        setView((current) => current && { ...current, saving: false, saved: true,
+          steps: { ...current.steps, draft: { status: "completed", text: explanation } } });
+        setRevision((value) => value + 1);
+      },
+      (error) => scheduleError(error, "Không hoàn tất được phiên lập lịch. Hãy thử lại."),
+    );
   }
 
-  return <AiWorkbench title={draft ? `Phiên bản ${draft.versionNumber}` : "Lập lịch bằng tiếng Việt"}
-    busy={analysis.busy} onNew={reset}
-    history={() => <div className="ai-schedule-history">
-      <p className="operations-note">Xem các bản nháp đã lưu trong lịch sử phiên bản.</p>
-      <a href="#lich-phat">Mở lịch sử phiên bản</a>
-    </div>}
+  function openSaved(id: string) {
+    history.cancel();
+    if (id === view?.id) return;
+    void history.run((signal) => requestSavedScheduling(access.accessToken, id, signal),
+      (saved) => { reset(); setRunNumber((value) => value + 1); setView(savedView(saved)); },
+      (error) => scheduleError(error, "Không mở được phiên đã lưu. Hãy thử lại."));
+  }
+
+  function deleteSaved(entry: SchedulingEntry) {
+    void remove.run((signal) => deleteSavedScheduling(access.accessToken, entry.id, signal), () => {
+      setDeleting(undefined);
+      if (view?.id === entry.id) reset();
+      setRevision((value) => value + 1);
+      access.onToast({ tone: "success", message: "Đã xóa phiên." });
+    }, (error) => scheduleError(error, "Không xóa được phiên đã lưu. Hãy thử lại."));
+  }
+
+  return <AiWorkbench title="Lập lịch bằng tiếng Việt" busy={busy} onNew={reset} openingSession={history.busy}
+    sessionKey={view?.openedFromHistory ? view.id : undefined}
+    history={(close) => <AiReportHistory {...access} revision={revision} activeId={view?.id} busy={working || remove.busy}
+      loadHistory={requestSchedulingHistory} onSelect={(id) => { close(); openSaved(id); }}
+      onDelete={(entry) => { history.cancel(); remove.clearError(); setDeleting(entry); }} />}
     composer={<form className="ai-input-row" onSubmit={(event) => { event.preventDefault(); requestPreview(text.trim()); }}>
       <textarea rows={1} aria-label="Yêu cầu lập lịch" placeholder="Ví dụ: Xếp lịch chiến dịch Tết Vui ngày mai từ 8h đến 10h"
         required maxLength={2000} value={text} onChange={(event) => setText(event.currentTarget.value)} />
-      <button className="media-button media-button--primary" type="submit" disabled={!text.trim() || analysis.busy}>
-        Phân tích
-      </button>
+      <button className="media-button media-button--primary" type="submit" disabled={!text.trim() || busy}>Phân tích</button>
     </form>}>
-    {!submitted && <p className="operations-note">Nhập tên chiến dịch và thời gian phát để bắt đầu.</p>}
-    {submitted && <>
-      <AiRequest key={submitted} label="Yêu cầu lập lịch" text={submitted} />
-      <AiReportSteps busy={analysis.busy} steps={steps.map((step) => ({
-        ...step, status: progress[step.id]?.status, explanation: progress[step.id]?.text, details: () => null,
-      }))} />
-      {analysis.failure && <PanelFeedback message={analysis.failure.message} retry={() => requestPreview(submitted)} />}
-      <div className="operations-actions">
-        {analysis.busy && <button className="media-button" type="button" onClick={analysis.cancel}>Dừng phân tích</button>}
-        {preview && <button className="media-button media-button--primary" type="button" aria-haspopup="dialog"
-          onClick={() => setDialog("confirm")}>Xem và xác nhận</button>}
-      </div>
-    </>}
-    {draft && <div className="ai-draft">
-      <strong>Bản nháp phiên bản {draft.versionNumber}</strong>
-      <p className="operations-note">{draft.entries.length} lượt đã xếp lịch</p>
-      <div className="operations-actions">
-        <button className="media-button media-button--primary" type="button" aria-haspopup="dialog"
-          onClick={() => setDialog("draft")}>Mở phiên bản</button>
-        <button className="media-button" type="button" aria-haspopup="dialog" onClick={() => setDialog("explanation")}>
-          {commentary.busy ? "Đang giải thích…" : "Giải thích bản nháp"}
-        </button>
-      </div>
+    {history.failure && <PanelFeedback message={history.failure.message} />}
+    {!view && <p className="operations-note">Nhập tên chiến dịch và thời gian phát để bắt đầu.</p>}
+    {view && <AiSchedulingReport key={runNumber} view={view} busy={working} onConfirm={() => setDialog("confirm")}
+      onOpenDraft={() => setDialog("draft")} onResume={drafting.failure ? undefined : () => draft()} />}
+    {view && analysis.failure && <PanelFeedback message={analysis.failure.message} retry={() => requestPreview(view.request)} />}
+    {analysis.busy && <div className="operations-actions">
+      <button className="media-button" type="button" onClick={analysis.cancel}>Dừng phân tích</button>
     </div>}
-    {dialog === "confirm" && preview && <ScheduleOptimizer {...access} preview={preview}
-      onDismiss={() => setDialog(undefined)} onCreated={finishDraft} />}
-    {dialog === "draft" && draft && <Dialog title="Chi tiết lịch phát" wide onDismiss={() => setDialog(undefined)}>
-      <ScheduleDetailPanel {...access} id={draft.scheduleVersionId} unassigned={draft.unassigned} />
+    {drafting.failure && <PanelFeedback message={drafting.failure.message} retry={() => draft(confirmation)} />}
+    {dialog === "confirm" && view?.preview && <ScheduleOptimizer {...access} preview={view.preview}
+      onDismiss={() => setDialog(undefined)} onConfirm={draft} />}
+    {dialog === "draft" && view?.draft && <Dialog title="Chi tiết lịch phát" wide onDismiss={() => setDialog(undefined)}>
+      <ScheduleDetailPanel {...access} id={view.draft.scheduleVersionId} unassigned={view.draft.unassigned} />
     </Dialog>}
-    {dialog === "explanation" && draft && <Dialog title="Giải thích bản nháp" onDismiss={() => setDialog(undefined)}>
-      {commentary.busy && !explanation && <PanelSkeleton label="Đang giải thích bản nháp" lines={2} />}
-      {explanation && <p className="ai-full-text" aria-busy={commentary.busy}>{explanation}</p>}
-      {commentary.failure && <PanelFeedback message={commentary.failure.message}
-        retry={() => explainDraft(draft.scheduleVersionId)} />}
+    {deleting && <Dialog title="Xóa phiên lập lịch" busy={remove.busy} onDismiss={() => setDeleting(undefined)}>
+      <div className="operations-summary-form">
+        <p>Xóa phiên lúc {formatAiReportTime(deleting.window.to)} khỏi lịch sử?</p>
+        {remove.failure && <p role="alert" className="operations-summary-history-error">{remove.failure.message}</p>}
+        <div className="operations-actions">
+          <button type="button" className="media-button" autoFocus disabled={remove.busy} onClick={() => setDeleting(undefined)}>Hủy</button>
+          <button type="button" className="media-button media-button--primary" disabled={remove.busy}
+            onClick={() => deleteSaved(deleting)}>{remove.busy ? "Đang xóa…" : "Xóa phiên"}</button>
+        </div>
+      </div>
     </Dialog>}
   </AiWorkbench>;
 }
 
-function draftExplanationError(error: unknown) {
-  const fallback = "Không tải được lời giải thích cho bản nháp. Hãy thử lại.";
-  if (error instanceof ApiRequestError && (error.code === "AI_INVALID_RESPONSE" || error.code === "AI_STREAM_INTERRUPTED")) {
-    return fallback;
+function previewUpdate(view: SchedulingView, update: PreviewUpdate): SchedulingView {
+  if (update.type === "preview") return { ...view, preview: update.preview };
+  const step = view.steps[update.step];
+  const next = update.type === "step"
+    ? { status: update.status, text: step?.text ?? "" }
+    : { status: step?.status ?? "started", text: (step?.text ?? "") + update.text } as const;
+  return { ...view, steps: { ...view.steps, [update.step]: next } };
+}
+
+function draftUpdate(view: SchedulingView, update: SchedulingDraftUpdate): SchedulingView {
+  switch (update.type) {
+    case "draft": return { ...view, draft: update.draft };
+    case "saving": return { ...view, saving: true };
+    case "step": return { ...view, steps: { ...view.steps, draft: { status: update.status, text: "" } } };
+    case "token": return { ...view, steps: { ...view.steps,
+      draft: { status: "completed", text: (view.steps.draft?.text ?? "") + update.text } } };
   }
-  return scheduleError(error, fallback);
+}
+
+function savedView(saved: SavedScheduling): SchedulingView {
+  return { id: saved.id, request: saved.request, preview: saved.preview, draft: saved.draft ?? undefined,
+    saving: false, saved: saved.draftCommentary !== null, openedFromHistory: true, restored: saved.draft ? 3 : 2, steps: {
+      campaigns: { status: "completed", text: saved.campaignCommentary },
+      window: { status: "completed", text: saved.windowCommentary },
+      draft: saved.draft ? { status: "completed", text: saved.draftCommentary ?? "" } : undefined,
+    } };
 }

@@ -228,9 +228,9 @@ As a `USER`, open **Playlist** to create playlists, add your own ready media, an
 
 ## AI workflows
 
-Open **AdSync AI** and choose the workflow tab. Select a result label to open its metrics and explanation. Completed operations and reconciliation reports can be reopened or deleted in **Lịch sử phiên**.
+Open **AdSync AI** and choose the workflow tab. Each completed step streams its AI commentary in the work area. Select a detail label to open the underlying data. Open or delete sessions for any of the three workflows in **Lịch sử phiên**.
 
-1. **AI-assisted scheduling.** As a `USER`, choose **Lập lịch phát**, enter a Vietnamese request, and confirm the campaign and time window. Timefold creates a draft. Open the draft to review, approve, and confirm publication. Saved versions are also available from **Lịch phát**.
+1. **AI-assisted scheduling.** As a `USER`, choose **Lập lịch phát**, enter a Vietnamese request, and confirm the campaign and time window. Timefold creates a draft and the explanation streams in the same session. Reopen an analysis to confirm it later, or open its draft to review, approve, and confirm publication. Saved versions are also available from **Lịch phát**.
 2. **AI operations summary.** Choose **Tóm tắt vận hành** and select **Chạy tóm tắt**. The report streams device status, schedule ACK, and playback activity for the previous 24 hours. Administrators see system-wide totals, and users see totals for their assigned devices.
 3. **AI campaign playback reconciliation.** As a `USER`, choose **Đối soát lượt phát** and open **Chọn chiến dịch và kỳ đối soát**. Compare planned plays from acknowledged schedules and recorded completed plays per device. Open **Lượt hoàn tất** to see what remains toward the campaign target.
 

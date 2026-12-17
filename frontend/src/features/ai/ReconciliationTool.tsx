@@ -3,7 +3,6 @@ import { useApiAction } from "../../api/useApiAction";
 import type { ActionAccess } from "../../api/useApiAction";
 import { AiReportHistory, formatAiReportTime } from "../../components/AiReportHistory";
 import { Dialog } from "../../components/Dialog";
-import { PanelSkeleton } from "../../components/PanelFeedback";
 import { AiWorkbench } from "./AiWorkbench";
 import { ReconciliationDialog } from "./ReconciliationDialog";
 import { ReconciliationReport } from "./ReconciliationReport";
@@ -37,6 +36,8 @@ export function ReconciliationTool(access: ActionAccess) {
   }
 
   function openSaved(id: string) {
+    history.cancel();
+    if (id === view?.id) return;
     void history.run((signal) => requestSavedReconciliation(access.accessToken, id, signal), (saved) => {
       stream.clearError();
       setRunNumber((value) => value + 1);
@@ -59,17 +60,17 @@ export function ReconciliationTool(access: ActionAccess) {
     history.clearError();
   }
 
-  return <AiWorkbench title="Đối soát lượt phát" busy={busy} onNew={reset}
-    history={(close) => <AiReportHistory {...access} revision={revision} activeId={view?.id} busy={busy}
+  return <AiWorkbench title="Đối soát lượt phát" busy={busy} onNew={reset} openingSession={history.busy}
+    sessionKey={view?.restored ? view.id : undefined}
+    history={(close) => <AiReportHistory {...access} revision={revision} activeId={view?.id} busy={stream.busy || remove.busy}
       loadHistory={requestReconciliationHistory} onSelect={(id) => { close(); openSaved(id); }}
-      onDelete={(entry) => { remove.clearError(); setDeleting(entry); }} />}
+      onDelete={(entry) => { history.cancel(); remove.clearError(); setDeleting(entry); }} />}
     composer={<button type="button" className="media-button media-button--primary" aria-haspopup="dialog"
       disabled={busy} onClick={() => setOpen(true)}>Chọn chiến dịch và kỳ đối soát</button>}>
-    {history.busy && <PanelSkeleton label="Đang mở phiên đã lưu" lines={2} />}
     {history.failure && <p role="alert" className="operations-summary-history-error">{history.failure.message}</p>}
-    {view && !history.busy && <ReconciliationReport key={runNumber} view={view} busy={stream.busy}
+    {view && <ReconciliationReport key={runNumber} view={view} busy={stream.busy}
       failure={stream.failure?.message} onRetry={() => run(view.input)} />}
-    {!view && !history.busy && <p className="operations-note">So sánh lịch có ACK và lượt phát hoàn tất theo từng thiết bị.</p>}
+    {!view && <p className="operations-note">So sánh lịch có ACK và lượt phát hoàn tất theo từng thiết bị.</p>}
     {open && <ReconciliationDialog {...access} onDismiss={() => setOpen(false)} onRun={run} />}
     {deleting && <Dialog title="Xóa phiên đối soát" busy={remove.busy} onDismiss={() => setDeleting(undefined)}>
       <div className="operations-summary-form">
@@ -99,6 +100,6 @@ function applyUpdate(view: ReconciliationView, update: ReconciliationUpdate): Re
 
 function savedView({ id, window, report }: SavedReconciliation): ReconciliationView {
   return { id, window, input: { ...window, campaignId: report.facts.target.campaignId, note: report.note },
-    facts: report.facts, explanations: report.explanations, saving: false,
+    facts: report.facts, explanations: report.explanations, saving: false, restored: true,
     progress: { TARGET: "completed", PLANNED: "completed", COMPLETED: "completed", DIFFERENCES: "completed" } };
 }

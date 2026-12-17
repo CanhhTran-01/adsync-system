@@ -15,8 +15,6 @@
 .operations-summary-history li + li { border-top: 1px solid var(--outline); }
 .operations-summary-history li button:first-child { flex: 1; min-width: 0; justify-content: flex-start; font-variant-numeric: tabular-nums; }
 .operations-summary-history li button[aria-pressed="true"] { background: var(--surface-muted); color: var(--primary); }
-.ai-history-title { min-width: 0; overflow-wrap: anywhere; text-align: start; }
-.ai-history-title small { display: block; color: var(--text-muted); }
 .operations-summary-history-pager { padding: 8px 10px; }
 
 .operations-summary-form { display: grid; gap: 10px; }
