@@ -1,8 +1,8 @@
 import { useCallback, useState } from "react";
 import { useApiQuery } from "../../api/useApiQuery";
 import { playlistErrorMessage, removePlaylistItem, reorderPlaylist, requestPlaylist } from "./api";
-import type { PlaylistDetail, PlaylistItem } from "./api";
-import { AddPlaylistMediaDialog, PlaylistSkeleton } from "./PlaylistDialogs";
+import type { Playlist, PlaylistDetail, PlaylistItem } from "./api";
+import { AddPlaylistMediaDialog, DeletePlaylistDialog, PlaylistFormDialog, PlaylistSkeleton } from "./PlaylistDialogs";
 import { PlaylistOrder } from "./PlaylistOrder";
 import { usePlaylistAction } from "./usePlaylistAction";
 import type { PlaylistAccess } from "./usePlaylistAction";
@@ -11,6 +11,8 @@ type EditorProps = PlaylistAccess & {
   canEdit: boolean;
   draft: string[] | null;
   onDraft: (items: string[] | null) => void;
+  onUpdated: (playlist: Playlist) => void;
+  onDeleted: (playlistId: string) => void;
 };
 
 export function PlaylistPanel({ playlistId, ...props }: EditorProps & { playlistId: string }) {
@@ -33,15 +35,16 @@ export function PlaylistPanel({ playlistId, ...props }: EditorProps & { playlist
   }} />;
 }
 
-function PlaylistEditor({ detail, accessToken, canEdit, draft, onDraft, onReload, onSessionExpired, onToast }: EditorProps & {
+function PlaylistEditor({ detail, accessToken, canEdit, draft, onDraft, onReload, onSessionExpired, onToast, onUpdated,
+  onDeleted }: EditorProps & {
   detail: PlaylistDetail;
   onReload: () => void;
 }) {
   const [savedItems, setSavedItems] = useState(detail.items);
-  const [adding, setAdding] = useState(false);
+  const [playlist, setPlaylist] = useState(detail.playlist);
+  const [dialog, setDialog] = useState<"add" | "edit" | "delete" | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const action = usePlaylistAction(onSessionExpired, onToast);
-  const { playlist } = detail;
   const items = applyDraft(savedItems, draft);
   const dirty = !sameOrder(items, savedItems);
   const stale = action.failure?.code === "INVALID_PLAYLIST_ORDER" || action.failure?.code === "PLAYLIST_ITEM_NOT_FOUND";
@@ -82,21 +85,29 @@ function PlaylistEditor({ detail, accessToken, canEdit, draft, onDraft, onReload
 
   function added(item: PlaylistItem) {
     setSavedItems((current) => [...current, item]);
-    setAdding(false);
+    setDialog(null);
     action.clearFailure();
     onToast({ tone: "success", message: "Đã thêm media vào playlist." });
   }
 
   return (
     <>
-      <header className="playlist-panel-header">
+      <header className="playlist-panel-header playlist-detail-header">
         <div className="playlist-title">
           <h2>{playlist.name}</h2>
           {playlist.description && <p>{playlist.description}</p>}
           <span>{items.length} mục</span>
         </div>
-        {canEdit && <button className="media-button" type="button" onClick={() => setAdding(true)}
-          disabled={busy || stale}>Thêm media</button>}
+        {canEdit && <div className="playlist-row-actions">
+          <button className="media-button" type="button" disabled={busy || stale} onClick={() => setDialog("add")}>
+            Thêm media
+          </button>
+          <button className="media-button" type="button" disabled={busy} onClick={() => setDialog("edit")}>
+            Sửa playlist
+          </button>
+          <button className="media-button playlist-delete-action" type="button" disabled={busy}
+            onClick={() => setDialog("delete")}>Xóa playlist</button>
+        </div>}
       </header>
       {items.length ? <PlaylistOrder items={items} canEdit={canEdit} disabled={busy || stale}
         onMove={move} onRemove={remove} /> : <p className="playlist-empty">Playlist chưa có media.</p>}
@@ -119,8 +130,17 @@ function PlaylistEditor({ detail, accessToken, canEdit, draft, onDraft, onReload
             aria-disabled={!dirty || busy || stale} onClick={save}>Lưu thứ tự</button>
         </div>
       </footer>}
-      {adding && <AddPlaylistMediaDialog accessToken={accessToken} playlistId={playlist.playlistId}
-        onSessionExpired={onSessionExpired} onDismiss={() => setAdding(false)} onAdded={added} />}
+      {dialog === "add" && <AddPlaylistMediaDialog accessToken={accessToken} playlistId={playlist.playlistId}
+        onSessionExpired={onSessionExpired} onDismiss={() => setDialog(null)} onAdded={added} />}
+      {dialog === "edit" && <PlaylistFormDialog accessToken={accessToken} playlist={playlist}
+        onSessionExpired={onSessionExpired} onDismiss={() => setDialog(null)} onSaved={(updated) => {
+          setPlaylist(updated);
+          setDialog(null);
+          onUpdated(updated);
+        }} />}
+      {dialog === "delete" && <DeletePlaylistDialog accessToken={accessToken} playlist={playlist} dirty={dirty}
+        onSessionExpired={onSessionExpired} onDismiss={() => setDialog(null)}
+        onDeleted={() => onDeleted(playlist.playlistId)} />}
     </>
   );
 }

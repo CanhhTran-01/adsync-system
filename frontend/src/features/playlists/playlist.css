@@ -110,6 +110,11 @@
 .playlist-file strong { overflow-wrap: anywhere; font-weight: 600; }
 .playlist-file span { color: var(--text-muted); font-size: 0.75rem; }
 .playlist-row-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.playlist-detail-header { flex-wrap: wrap; }
+.playlist-detail-header .playlist-row-actions { margin-inline-start: auto; }
+.playlist-delete-action.media-button { color: var(--error); }
+.playlist-delete-button.media-button { border-color: var(--error); background: var(--error); color: var(--surface-card); }
+.playlist-delete-button.media-button:hover:not(:disabled) { filter: brightness(0.9); }
 .playlist-move-button.media-button { min-width: 36px; padding-inline: 8px; }
 
 .playlist-editor-footer,

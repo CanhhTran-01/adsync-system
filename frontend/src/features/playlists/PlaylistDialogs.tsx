@@ -5,19 +5,20 @@ import { Dialog } from "../../components/Dialog";
 import { Toast } from "../../components/Toast";
 import type { ToastMessage } from "../../components/Toast";
 import { mediaErrorMessage, mediaTypes, requestMediaPage } from "../media/api";
-import { addPlaylistItem, createPlaylist } from "./api";
-import type { Playlist, PlaylistItem } from "./api";
+import { addPlaylistItem, createPlaylist, deletePlaylist, updatePlaylist } from "./api";
+import type { Playlist, PlaylistChanges, PlaylistItem } from "./api";
 import { PlaylistPager } from "./PlaylistPager";
 import { usePlaylistAction } from "./usePlaylistAction";
 import type { PlaylistAccess } from "./usePlaylistAction";
 
 type DialogAccess = Pick<PlaylistAccess, "accessToken" | "onSessionExpired"> & { onDismiss: () => void };
 
-export function CreatePlaylistDialog({ accessToken, onSessionExpired, onDismiss, onCreated }: DialogAccess & {
-  onCreated: (playlist: Playlist) => void;
+export function PlaylistFormDialog({ playlist, accessToken, onSessionExpired, onDismiss, onSaved }: DialogAccess & {
+  playlist?: Playlist;
+  onSaved: (playlist: Playlist) => void;
 }) {
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
+  const [name, setName] = useState(playlist?.name ?? "");
+  const [description, setDescription] = useState(playlist?.description ?? "");
   const [nameError, setNameError] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const dismissToast = useCallback(() => setToast(null), []);
@@ -34,12 +35,19 @@ export function CreatePlaylistDialog({ accessToken, onSessionExpired, onDismiss,
       event.currentTarget.querySelector("input")?.focus();
       return;
     }
-    void action.run("create", (signal) => createPlaylist(accessToken, name.trim(), description.trim() || null, signal),
-      onCreated);
+    if (playlist) {
+      const changes: PlaylistChanges = {};
+      if (name !== playlist.name) changes.name = name.trim();
+      if (description !== (playlist.description ?? "")) changes.description = description.trim() || null;
+      void action.run("update", (signal) => updatePlaylist(accessToken, playlist.playlistId, changes, signal), onSaved);
+    } else {
+      void action.run("create", (signal) => createPlaylist(accessToken, name.trim(), description.trim() || null, signal),
+        onSaved);
+    }
   }
 
   return (
-    <Dialog title="Tạo playlist" onDismiss={onDismiss} busy={busy}>
+    <Dialog title={playlist ? "Sửa playlist" : "Tạo playlist"} onDismiss={onDismiss} busy={busy}>
       <form className="playlist-form" onSubmit={submit}>
         <div className="media-field">
           <label htmlFor={nameId}>Tên playlist</label>
@@ -63,13 +71,39 @@ export function CreatePlaylistDialog({ accessToken, onSessionExpired, onDismiss,
         <footer className="media-dialog-actions">
           <button className="media-button" type="button" onClick={onDismiss} disabled={busy}>Hủy</button>
           <button className="media-button media-button--primary" type="submit" disabled={busy}>
-            {busy ? "Đang tạo…" : "Tạo playlist"}
+            {playlist ? (busy ? "Đang lưu…" : "Lưu thay đổi") : (busy ? "Đang tạo…" : "Tạo playlist")}
           </button>
         </footer>
       </form>
       <Toast value={toast} onDismiss={dismissToast} />
     </Dialog>
   );
+}
+
+export function DeletePlaylistDialog({ playlist, dirty, accessToken, onSessionExpired, onDismiss, onDeleted }: DialogAccess & {
+  playlist: Playlist;
+  dirty: boolean;
+  onDeleted: () => void;
+}) {
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const dismissToast = useCallback(() => setToast(null), []);
+  const action = usePlaylistAction(onSessionExpired, setToast);
+  const busy = action.busy !== null;
+
+  return <Dialog title="Xóa playlist?" onDismiss={onDismiss} busy={busy}>
+    <div className="playlist-form">
+      <p>Xóa <strong>{playlist.name}</strong> cùng các mục trong playlist này?</p>
+      {dirty && <p>Thứ tự đang chỉnh sửa sẽ bị bỏ.</p>}
+      {action.failure && <p role="alert" className="media-inline-error">{action.failure.message}</p>}
+      <footer className="media-dialog-actions">
+        <button className="media-button" type="button" onClick={onDismiss} disabled={busy} autoFocus>Hủy</button>
+        <button className="media-button playlist-delete-button" type="button" disabled={busy}
+          onClick={() => void action.run("delete", (signal) => deletePlaylist(accessToken, playlist.playlistId, signal),
+            onDeleted)}>{busy ? "Đang xóa…" : "Xóa playlist"}</button>
+      </footer>
+    </div>
+    <Toast value={toast} onDismiss={dismissToast} />
+  </Dialog>;
 }
 
 export function AddPlaylistMediaDialog({ accessToken, playlistId, onSessionExpired, onDismiss, onAdded }: DialogAccess & {

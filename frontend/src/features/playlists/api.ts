@@ -26,7 +26,8 @@ export interface PlaylistDetail {
   items: PlaylistItem[];
 }
 
-export type PlaylistOperation = "list" | "detail" | "create" | "add" | "remove" | "reorder";
+export type PlaylistChanges = Partial<Pick<Playlist, "name" | "description">>;
+export type PlaylistOperation = "list" | "detail" | "create" | "update" | "delete" | "add" | "remove" | "reorder";
 
 const playlistsPath = "/api/v1/playlists";
 
@@ -47,6 +48,18 @@ export function createPlaylist(token: string, name: string, description: string 
     signal, method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ name, description }),
   });
+}
+
+export function updatePlaylist(token: string, playlistId: string, changes: PlaylistChanges, signal: AbortSignal) {
+  return requestApi("playlist update", playlistPath(playlistId), token, isPlaylist, {
+    signal, method: "PATCH", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(changes),
+  });
+}
+
+export function deletePlaylist(token: string, playlistId: string, signal: AbortSignal) {
+  return requestApi("playlist delete", playlistPath(playlistId), token,
+    (body, status): body is null => status === 204 && body === null, { signal, method: "DELETE" });
 }
 
 export function addPlaylistItem(token: string, playlistId: string, mediaId: string, signal: AbortSignal) {
@@ -96,6 +109,8 @@ const operationErrors: Record<PlaylistOperation, string> = {
   list: "Không thể tải danh sách playlist.",
   detail: "Không thể tải chi tiết playlist.",
   create: "Không thể tạo playlist.",
+  update: "Không thể lưu playlist.",
+  delete: "Không thể xóa playlist.",
   add: "Không thể thêm tệp vào playlist.",
   remove: "Không thể gỡ mục khỏi playlist.",
   reorder: "Không thể lưu thứ tự.",
@@ -106,6 +121,7 @@ export function playlistErrorMessage(error: unknown, operation: PlaylistOperatio
     switch (error.code) {
       case "NETWORK_ERROR": return "Không thể kết nối với máy chủ. Kiểm tra kết nối rồi thử lại.";
       case "PLAYLIST_NOT_FOUND": return "Playlist này không còn tồn tại.";
+      case "PLAYLIST_IN_USE": return "Playlist đang được chiến dịch hoặc lịch phát sử dụng.";
       case "PLAYLIST_ITEM_NOT_FOUND": return "Mục này đã được gỡ. Hãy tải lại playlist.";
       case "MEDIA_NOT_FOUND": return "Tệp này không còn trong thư viện. Hãy chọn tệp khác.";
       case "MEDIA_NOT_READY": return "Tệp chưa sẵn sàng. Hãy chọn tệp khác.";

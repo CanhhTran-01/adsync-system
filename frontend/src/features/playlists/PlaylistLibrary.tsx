@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useApiQuery } from "../../api/useApiQuery";
 import { playlistErrorMessage, requestPlaylists } from "./api";
 import type { Playlist } from "./api";
-import { CreatePlaylistDialog, PlaylistSkeleton } from "./PlaylistDialogs";
+import { PlaylistFormDialog, PlaylistSkeleton } from "./PlaylistDialogs";
 import { PlaylistPanel } from "./PlaylistEditor";
 import { PlaylistPager } from "./PlaylistPager";
 import type { PlaylistAccess } from "./usePlaylistAction";
@@ -20,7 +20,7 @@ export function PlaylistLibrary({ canEdit, ...access }: PlaylistAccess & { canEd
   const library = useApiQuery(load, onSessionExpired);
   const page = library.state.status === "ready" ? library.state.data : null;
   const pageControls = page ?? (library.state.status === "loading" ? library.previousData : undefined);
-  const activeId = selectedId ?? pageControls?.items[0]?.playlistId;
+  const activeId = selectedId ?? page?.items[0]?.playlistId;
   const hasDraft = draft !== null;
 
   useEffect(() => {
@@ -52,6 +52,21 @@ export function PlaylistLibrary({ canEdit, ...access }: PlaylistAccess & { canEd
     onToast({ tone: "success", message: "Đã tạo playlist." });
   }
 
+  function updated(playlist: Playlist) {
+    setSelectedId(playlist.playlistId);
+    library.refresh();
+    onToast({ tone: "success", message: "Đã lưu playlist." });
+  }
+
+  function deleted(playlistId: string) {
+    const remaining = page?.items.filter((playlist) => playlist.playlistId !== playlistId);
+    setSelectedId(remaining?.[0]?.playlistId ?? null);
+    setDraft(null);
+    if (remaining?.length === 0 && currentPage > 0) setCurrentPage(currentPage - 1);
+    library.refresh();
+    onToast({ tone: "success", message: "Đã xóa playlist." });
+  }
+
   return (
     <div className="playlist-workspace">
       <section className="playlist-card" aria-label="Danh sách playlist">
@@ -81,10 +96,11 @@ export function PlaylistLibrary({ canEdit, ...access }: PlaylistAccess & { canEd
           }} />}
       </section>
       {activeId && <section ref={detailPanel} className="playlist-card playlist-detail" aria-label="Chi tiết playlist">
-        <PlaylistPanel key={activeId} {...access} playlistId={activeId} canEdit={canEdit} draft={draft} onDraft={setDraft} />
+        <PlaylistPanel key={activeId} {...access} playlistId={activeId} canEdit={canEdit} draft={draft} onDraft={setDraft}
+          onUpdated={updated} onDeleted={deleted} />
       </section>}
-      {creating && canEdit && <CreatePlaylistDialog accessToken={accessToken} onSessionExpired={onSessionExpired}
-        onDismiss={() => setCreating(false)} onCreated={created} />}
+      {creating && canEdit && <PlaylistFormDialog accessToken={accessToken} onSessionExpired={onSessionExpired}
+        onDismiss={() => setCreating(false)} onSaved={created} />}
     </div>
   );
 }
