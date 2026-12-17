@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
-import { PlaybackQueue } from "./player.js";
-import { parseSchedule, ScheduleCache } from "./schedule-cache.js";
-import { SchedulePlayback, scheduledSlot } from "./schedule-playback.js";
+import { PlaybackQueue } from "../shared/player.js";
+import { parseSchedule, ScheduleCache } from "../shared/schedule-cache.js";
+import { SchedulePlayback, scheduledSlot } from "../shared/schedule-playback.js";
 import { MemoryDirectory } from "./test-device-files.js";
 
 const uuid = number => `00000000-0000-0000-0000-${String(number).padStart(12, "0")}`;

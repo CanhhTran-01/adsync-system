@@ -10,15 +10,15 @@ Simulator chạy trên trình duyệt và nhận lệnh MQTT `PLAY` và `PUBLISH
 
 ## Chạy demo
 
-1. Trong AdSync, vào **Thiết bị** và mở **Simulator 1** hoặc **Simulator 2**. Bạn cũng có thể mở `http://localhost:8083/simulator_1/index.html` và `http://localhost:8083/simulator_2/index.html` trực tiếp. Để thử hai thiết bị song song, mở hai tab và dán token của một thiết bị khác nhau vào mỗi tab. Bấm **Kết nối**. Simulator chờ cấu hình MQTT tối đa hai phút. Nếu hết thời gian, kiểm tra trạng thái cấp tài khoản MQTT trong danh mục thiết bị.
+1. Trong AdSync, vào **Thiết bị** và mở **Simulator 1** hoặc **Simulator 2**. Bạn cũng có thể mở trang chọn tại `http://localhost:8083/simulator/index.html`, hoặc truy cập trực tiếp `/simulator/simulator_1/index.html` và `/simulator/simulator_2/index.html`. Để thử hai thiết bị song song, mở hai tab và dán token của một thiết bị khác nhau vào mỗi tab. Bấm **Kết nối**. Simulator chờ cấu hình MQTT tối đa hai phút. Nếu hết thời gian, kiểm tra trạng thái cấp tài khoản MQTT trong danh mục thiết bị.
 2. Simulator tự kết nối sau khi nhận cấu hình, gửi heartbeat ngay và lặp lại mỗi 10 giây. Phiên kết nối được lưu riêng theo tab và theo bản Simulator sau khi kết nối thành công. Bấm **Ngắt kết nối** để xóa phiên đang dùng. Mật khẩu MQTT chỉ được dùng trong bộ nhớ.
-3. USER mở **Thiết bị của tôi**, đợi thiết bị hiện **Trực tuyến**, rồi bấm **Phát**, chọn media và bấm **Gửi lệnh phát**. Kiểm tra media xuất hiện trên Simulator và AdSync báo **Thiết bị đã xác nhận phát**. Simulator xác minh SHA-256 trước khi hiển thị. Video bắt đầu ở chế độ tắt tiếng và có thể bật tiếng trên trình phát.
+3. USER mở **Thiết bị của tôi**, đợi thiết bị hiện **Trực tuyến**, rồi bấm **Phát**, chọn media và bấm **Gửi lệnh phát**. Kiểm tra media xuất hiện trên Simulator và AdSync báo **Thiết bị đã xác nhận phát**. Simulator xác minh SHA-256 trước khi hiển thị. Video đầu tiên bắt đầu ở chế độ tắt tiếng. Khi bạn bật tiếng hoặc chỉnh âm lượng trên trình phát, Simulator áp dụng lựa chọn đó cho các lượt sau trong cùng phiên trang, kể cả lượt phát theo lịch. Nếu trình duyệt chặn tự phát có tiếng, lượt đó phát im lặng và bạn có thể bật tiếng trên trình phát.
 
 ## Phát theo lịch
 
 1. Mở Simulator qua localhost hoặc HTTPS bằng trình duyệt hỗ trợ Origin Private File System (OPFS). Kết nối thiết bị và dùng API trong [README của dự án](../README.md#optimize-and-save-a-schedule-draft) để tạo, duyệt và phát hành lịch có lượt phát sắp tới.
 2. Kiểm tra mục **Hoạt động** và trạng thái lệnh. Simulator gửi ACK `SUCCEEDED` sau khi xác minh SHA-256, lưu media và áp dụng lịch. Thiết bị giữ lịch trước đó nếu tải, xác minh hoặc lưu lịch mới thất bại.
-3. Giữ tab mở và ngắt kết nối mạng để thử offline. Simulator phát từ cache trong khung giờ của từng lượt. Khi mở lại trang và xác thực thiết bị thành công, Simulator đọc lịch đã lưu. Video và âm thanh theo lịch bắt đầu ở chế độ tắt tiếng. Có thể bật tiếng trên trình phát.
+3. Giữ tab mở và ngắt kết nối mạng để thử offline. Simulator phát từ cache trong khung giờ của từng lượt. Khi mở lại trang và xác thực thiết bị thành công, Simulator đọc lịch đã lưu. Trình phát trở về chế độ tắt tiếng khi mở lại trang.
 
 Mỗi thiết bị có một thư mục OPFS riêng cho lịch đang áp dụng và media đã xác minh. URL tải tạm thời chỉ dùng trong quá trình nhận lịch. Lệnh `PLAY` thủ công vẫn tải media trực tiếp và có thể chạy đến khi lượt phát theo lịch tiếp theo bắt đầu.
 
@@ -32,4 +32,4 @@ Simulator gửi tối đa 100 lượt mỗi lô đến `POST /api/v1/devices/{de
 
 Để thử offline, áp dụng lịch có hai lượt sắp tới, ngắt mạng trong khi tab đang mở, rồi đợi các lượt kết thúc. Kết nối lại và kiểm tra thông báo **Đã đồng bộ … lượt phát** trong mục **Hoạt động**. Có thể xem thư mục `playback-events` của thiết bị trong OPFS trước khi kết nối lại.
 
-Hai thư mục Simulator có trang mở riêng và dùng chung mã phát, giao diện và thư viện Eclipse Paho trong `simulator_1`. Chạy unit test bằng `node --test simulator_1/*.test.js` từ thư mục gốc.
+Hai trang Simulator dùng chung mã phát, CSS và thư viện Eclipse Paho trong `simulator/shared/`. Chạy unit test bằng `node --test simulator/tests/*.test.js` từ thư mục gốc.

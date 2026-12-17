@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { openDeviceDirectory, writeAtomicFile } from "./device-files.js";
-import { PlaybackEventOutbox } from "./playback-events.js";
+import { openDeviceDirectory, writeAtomicFile } from "../shared/device-files.js";
+import { PlaybackEventOutbox } from "../shared/playback-events.js";
 import { MemoryDirectory } from "./test-device-files.js";
 
 const deviceId = "79a14084-d3b2-4972-8165-c003f871df49";

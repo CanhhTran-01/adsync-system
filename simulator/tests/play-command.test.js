@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseCommand, PlaybackError, PlaybackQueue, verifyChecksum } from "./player.js";
+import { parseCommand, PlaybackError, PlaybackQueue, verifyChecksum } from "../shared/player.js";
 
 const deviceId = "2d7b03dd-048a-4413-9fe1-119fea466674";
 const otherDeviceId = "34a4b273-adca-4391-86b4-a6c0c171caca";

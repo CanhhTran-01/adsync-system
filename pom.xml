@@ -140,29 +140,15 @@
 							<goal>copy-resources</goal>
 						</goals>
 						<configuration>
-							<outputDirectory>${project.build.outputDirectory}/static</outputDirectory>
+							<outputDirectory>${project.build.outputDirectory}/static/simulator</outputDirectory>
 							<resources>
 								<resource>
-									<directory>${project.basedir}/simulator_1</directory>
-									<targetPath>simulator</targetPath>
+									<directory>${project.basedir}/simulator</directory>
 									<includes>
 										<include>index.html</include>
-										<include>player.js</include>
-										<include>media.js</include>
-										<include>device-files.js</include>
-										<include>playback-events.js</include>
-										<include>schedule-cache.js</include>
-										<include>schedule-playback.js</include>
-										<include>mqtt-configuration.js</include>
-										<include>styles.css</include>
-										<include>vendor/**</include>
-									</includes>
-								</resource>
-								<resource>
-									<directory>${project.basedir}</directory>
-									<includes>
 										<include>simulator_1/index.html</include>
 										<include>simulator_2/index.html</include>
+										<include>shared/**</include>
 									</includes>
 								</resource>
 							</resources>

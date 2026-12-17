@@ -7,8 +7,9 @@ import { SchedulePlayback } from "./schedule-playback.js";
 export { PlaybackError, verifyChecksum } from "./media.js";
 
 const get = id => document.getElementById(id);
-const instance = globalThis.location?.pathname.match(/^\/simulator_([12])\//)?.[1];
+const instance = globalThis.document?.documentElement.dataset.simulator;
 const connectionKey = instance ? `adsync:simulator-connection:${instance}` : "adsync:simulator-connection";
+const playbackAudio = { muted: true, volume: 1 };
 let session;
 let displayed;
 
@@ -243,7 +244,7 @@ function sendAck(active, result) {
   logEvent(`${label} · ${result.status}${result.message ? ` · ${result.message}` : ""}`);
 }
 
-async function render(active, media, signal, source = "manual") {
+export async function render(active, media, signal, source = "manual") {
   const scheduled = source === "schedule";
   const loadingStartedAt = Date.now();
   if (!scheduled) get("playback-state").textContent = "Đang tải và kiểm tra SHA-256…";
@@ -288,6 +289,7 @@ function showPlayback(active, media, element, objectUrl, source) {
   get("playback-state").textContent = label;
   logEvent(source === "schedule" ? `${label} theo lịch · Từ cache.` : `${label} · SHA-256 hợp lệ.`);
   if (element instanceof HTMLMediaElement) {
+    rememberPlaybackAudio(element);
     element.addEventListener("ended", () => {
       if (displayed?.element !== element) return;
       finish("COMPLETED");
@@ -300,6 +302,19 @@ function showPlayback(active, media, element, objectUrl, source) {
     get("playback-state").textContent = "Phát media thất bại";
     logEvent("Media đang phát gặp lỗi.");
   }, { once: true });
+}
+
+function rememberPlaybackAudio(element) {
+  let lastMuted = element.muted;
+  element.addEventListener("volumechange", () => {
+    if (displayed?.element !== element) return;
+    playbackAudio.volume = element.volume;
+    // Chỉ ghi lựa chọn mới khi trạng thái tắt tiếng đổi sau khi hiện trình phát.
+    if (element.muted !== lastMuted) {
+      lastMuted = element.muted;
+      playbackAudio.muted = lastMuted;
+    }
+  });
 }
 
 async function downloadVerified(media, signal) {
@@ -319,13 +334,26 @@ function createMedia(type, url) {
   const element = document.createElement({ VIDEO: "video", IMAGE: "img", AUDIO: "audio" }[type]);
   if (element instanceof HTMLMediaElement) {
     element.controls = true;
-    element.muted = true;
+    element.muted = playbackAudio.muted;
+    element.volume = playbackAudio.volume;
     if (element instanceof HTMLVideoElement) element.playsInline = true;
   } else {
     element.alt = "Nội dung quảng cáo";
   }
   element.src = url;
   return element;
+}
+
+async function playMedia(element, signal) {
+  try {
+    await element.play();
+  } catch (error) {
+    signal.throwIfAborted();
+    if (error.name !== "NotAllowedError" || element.muted) throw error;
+    // Nếu trình duyệt chặn tự phát có tiếng, tắt tiếng cho riêng lượt này.
+    element.muted = true;
+    await element.play();
+  }
 }
 
 async function waitForMedia(element, signal) {
@@ -335,7 +363,7 @@ async function waitForMedia(element, signal) {
   const cancel = () => rejectAbort(signal.reason);
   signal.addEventListener("abort", cancel, { once: true });
   try {
-    const ready = element instanceof HTMLMediaElement ? element.play() : element.decode();
+    const ready = element instanceof HTMLMediaElement ? playMedia(element, signal) : element.decode();
     await Promise.race([ready, aborted]);
   } catch (error) {
     if (element instanceof HTMLMediaElement && !signal.aborted
@@ -595,7 +623,6 @@ function storeResults(deviceId, results) {
 }
 
 if (typeof document !== "undefined") {
-  if (instance) document.title = `AdSync Simulator ${instance}`;
   get("mqtt-form").addEventListener("submit", connectDevice);
   get("disconnect").addEventListener("click", () => {
     saveConnection();

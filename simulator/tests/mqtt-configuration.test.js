@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readDeviceAssignment, waitForMqttConfiguration } from "./mqtt-configuration.js";
+import { readDeviceAssignment, waitForMqttConfiguration } from "../shared/mqtt-configuration.js";
 
 const config = { deviceId: "2d7b03dd-048a-4413-9fe1-119fea466674", username: "device", password: "test-password" };
 

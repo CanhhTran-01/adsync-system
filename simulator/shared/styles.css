@@ -70,6 +70,18 @@ h2 { font-size: 16px; letter-spacing: -.01em; }
   max-height: var(--workspace-max-height);
 }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 7px; padding: 12px; }
+.simulator-picker { max-width: 440px; margin-inline: auto; padding: 16px; }
+.simulator-picker-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.simulator-picker-links a {
+  padding: 8px 12px;
+  border-radius: 4px;
+  background: var(--green);
+  color: white;
+  font-size: 13px;
+  font-weight: 650;
+  text-decoration: none;
+}
+.simulator-picker-links a:hover { background: var(--green-dark); }
 .controls h2 { margin-bottom: 8px; }
 .controls:has(#mqtt-settings[hidden]) {
   display: flex;
