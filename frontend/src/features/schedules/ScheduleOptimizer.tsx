@@ -89,7 +89,7 @@ export function ScheduleOptimizer({ onDismiss, onCreated, onConfirm, preview, ..
     <form className={`schedule-optimize${preview ? " schedule-optimize--ai" : ""}`} noValidate onSubmit={submit}>
       <fieldset className="schedule-campaigns" disabled={action.busy}
         aria-describedby={errors.campaignIds ? "schedule-campaign-error" : undefined}>
-        <legend>Chiến dịch <small role="status">Đã chọn {selected.size}</small></legend>
+        <legend>Chọn một hoặc nhiều chiến dịch <small role="status">Đã chọn {selected.size}</small></legend>
         {preview && <div className="schedule-suggestions">
           {matches.filter((match) => match.status === "AMBIGUOUS").map((match) =>
             <label className="identity-field" key={match.requestedName}>

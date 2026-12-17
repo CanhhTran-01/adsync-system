@@ -9,6 +9,7 @@ import type { ScheduleLabels } from "./useScheduleLabels";
 const pageSize = 12;
 const date = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "medium" });
 const count = new Intl.NumberFormat("vi-VN");
+type EntryView = "scheduled" | "parallel" | "unassigned";
 
 export function ScheduleTime({ value }: { value: string }) {
   return <time dateTime={value}>{date.format(new Date(value))}</time>;
@@ -20,9 +21,13 @@ export function ScheduleName({ id, labels }: { id: string; labels: ScheduleLabel
 
 export function ScheduleEntries({ schedule, ...access }: WorkspaceAccess & { schedule: ScheduleDetail }) {
   const [pageIndex, setPageIndex] = useState(0);
-  const [unassigned, setUnassigned] = useState(false);
+  const [selectedView, setSelectedView] = useState<EntryView>("scheduled");
   const [device, setDevice] = useState("");
-  const rows = unassigned ? schedule.unassigned ?? [] : schedule.entries;
+  const parallelEntries = useMemo(() => schedule.entries.filter((entry) => entry.overlapsOtherDevice),
+    [schedule.entries]);
+  const view = selectedView === "parallel" && parallelEntries.length === 0 ? "scheduled" : selectedView;
+  const unassigned = view === "unassigned";
+  const rows = view === "parallel" ? parallelEntries : unassigned ? schedule.unassigned ?? [] : schedule.entries;
   const deviceIds = useMemo(() => [...new Set(rows.map((row) => row.deviceId))], [rows]);
   const filtered = useMemo(() => device ? rows.filter((entry) => entry.deviceId === device) : rows, [rows, device]);
   const totalPages = Math.ceil(filtered.length / pageSize);
@@ -30,6 +35,12 @@ export function ScheduleEntries({ schedule, ...access }: WorkspaceAccess & { sch
   const items = useMemo(() => filtered.slice(page * pageSize, (page + 1) * pageSize), [filtered, page]);
   const labelTargets = useMemo(() => [...items, ...deviceIds.map((deviceId) => ({ deviceId }))], [deviceIds, items]);
   const labels = useScheduleLabels(access, labelTargets);
+
+  function selectView(next: EntryView) {
+    setSelectedView(next);
+    setDevice("");
+    setPageIndex(0);
+  }
 
   return <section className="operations-panel" aria-labelledby="schedule-entries-title">
     <header className="operations-panel-header">
@@ -43,15 +54,19 @@ export function ScheduleEntries({ schedule, ...access }: WorkspaceAccess & { sch
         </label>
       </div>
     </header>
-    {schedule.unassigned !== undefined && <div className="schedule-entry-tabs" role="group" aria-label="Nhóm lượt phát">
-      <button className="media-button" type="button" aria-pressed={!unassigned}
-        onClick={() => { setUnassigned(false); setDevice(""); setPageIndex(0); }}>
+    {(schedule.unassigned || parallelEntries.length > 0) && <div className="schedule-entry-tabs" role="group" aria-label="Nhóm lượt phát">
+      <button className="media-button" type="button" aria-pressed={view === "scheduled"}
+        onClick={() => selectView("scheduled")}>
         Đã xếp lịch ({count.format(schedule.entries.length)})
       </button>
-      <button className="media-button" type="button" aria-pressed={unassigned}
-        onClick={() => { setUnassigned(true); setDevice(""); setPageIndex(0); }}>
+      {parallelEntries.length > 0 && <button className="media-button" type="button" aria-pressed={view === "parallel"}
+        onClick={() => selectView("parallel")}>
+        Phát đồng thời ({count.format(parallelEntries.length)})
+      </button>}
+      {schedule.unassigned && <button className="media-button" type="button" aria-pressed={unassigned}
+        onClick={() => selectView("unassigned")}>
         Chưa xếp lịch ({count.format(schedule.unassigned.length)})
-      </button>
+      </button>}
     </div>}
     {items.length === 0 ? <PanelFeedback message={unassigned
       ? "Không có lượt phát bị bỏ trống." : "Phiên bản này chưa có lượt phát được xếp lịch."} />

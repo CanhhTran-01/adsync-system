@@ -20,6 +20,7 @@ export interface ScheduleEntry extends PlaybackTarget {
   startAt: string;
   endAt: string;
   status: "PLANNED";
+  overlapsOtherDevice?: boolean;
 }
 
 export interface UnassignedPlayback extends PlaybackTarget {
@@ -92,7 +93,8 @@ function isPlaybackTarget(value: unknown): value is PlaybackTarget & Record<stri
 
 function isEntry(value: unknown): value is ScheduleEntry {
   return isPlaybackTarget(value) && typeof value.scheduleEntryId === "string"
-    && isDate(value.startAt) && isDate(value.endAt) && value.status === "PLANNED";
+    && isDate(value.startAt) && isDate(value.endAt) && value.status === "PLANNED"
+    && (value.overlapsOtherDevice === undefined || typeof value.overlapsOtherDevice === "boolean");
 }
 
 export function isUnassigned(value: unknown): value is UnassignedPlayback {
