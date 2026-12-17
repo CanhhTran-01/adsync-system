@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { Dialog } from "../../components/Dialog";
-import { addDevice, assignDevice, issueDeviceToken } from "./api";
+import { addDevice, assignDevice, issueDeviceToken, unassignDevice } from "./api";
 import type { Device } from "./api";
 import { useDeviceAction } from "./useDeviceAction";
 import type { DeviceAccess } from "./useDeviceAction";
@@ -84,6 +84,36 @@ export function AssignDeviceDialog({ device, access, onDismiss, onAssigned }: {
         </button>
       </div>
     </form>
+  </Dialog>;
+}
+
+export function UnassignDeviceDialog({ device, access, onDismiss, onUnassigned }: {
+  device: Device;
+  access: DeviceAccess;
+  onDismiss: () => void;
+  onUnassigned: () => void;
+}) {
+  const action = useDeviceAction(access);
+
+  function confirm() {
+    void action.run((signal) => unassignDevice(access.accessToken, device, signal), () => {
+      access.onToast({ tone: "success", message: "Đã bỏ gán thiết bị." });
+      onUnassigned();
+    }, "Không bỏ gán được thiết bị.");
+  }
+
+  return <Dialog title="Bỏ gán thiết bị" busy={action.busy} onDismiss={onDismiss}>
+    <div className="device-form">
+      <p><strong>{device.name}</strong> <span className="device-code">{device.deviceCode}</span></p>
+      <p>Thiết bị sẽ được gỡ khỏi các chiến dịch của người dùng hiện tại. Các lệnh đang chờ xác nhận sẽ bị hủy.</p>
+      {action.errorMessage && <p role="alert" className="device-error">{action.errorMessage}</p>}
+      <div className="device-dialog-actions">
+        <button className="media-button" type="button" autoFocus disabled={action.busy} onClick={onDismiss}>Hủy</button>
+        <button className="media-button media-button--primary" type="button" disabled={action.busy} onClick={confirm}>
+          {action.busy ? "Đang bỏ gán…" : "Xác nhận bỏ gán"}
+        </button>
+      </div>
+    </div>
   </Dialog>;
 }
 

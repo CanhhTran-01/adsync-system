@@ -1,4 +1,4 @@
-import { ApiRequestError, isPage, isRecord, requestApi } from "../../api/request";
+import { ApiRequestError, isCount, isPage, isRecord, requestApi } from "../../api/request";
 import type { ApiPage } from "../../api/request";
 
 const mqttProvisioningStatuses = ["NOT_REQUESTED", "PENDING", "PROVISIONED", "FAILED"] as const;
@@ -9,6 +9,7 @@ export interface Device {
   deviceCode: string;
   name: string;
   operatorUserId: string | null;
+  assignmentVersion: number;
   status: "ONLINE" | "OFFLINE";
   lastSeenAt: string | null;
   mqttProvisioningStatus?: MqttProvisioningStatus;
@@ -50,6 +51,12 @@ export function assignDevice(token: string, deviceId: string, email: string, sig
   });
 }
 
+export function unassignDevice(token: string, device: Device, signal: AbortSignal) {
+  const query = new URLSearchParams({ assignmentVersion: String(device.assignmentVersion) });
+  return requestApi("unassign device", `${devicePath(device.deviceId)}/assignment?${query}`, token,
+    (body, status): body is null => status === 204, { method: "DELETE", signal });
+}
+
 export function issueDeviceToken(token: string, deviceId: string, signal: AbortSignal) {
   return requestApi("issue device token", `${devicePath(deviceId)}/api-token`, token, isIssuedToken,
     { method: "POST", signal, cache: "no-store" });
@@ -79,6 +86,7 @@ function isDevice(body: unknown): body is Device {
   return isRecord(body) && typeof body.deviceId === "string" && typeof body.deviceCode === "string"
     && typeof body.name === "string"
     && (body.operatorUserId === null || typeof body.operatorUserId === "string")
+    && isCount(body.assignmentVersion)
     && (body.status === "ONLINE" || body.status === "OFFLINE")
     && (body.lastSeenAt === null || typeof body.lastSeenAt === "string")
     && (body.mqttProvisioningStatus === undefined
@@ -98,6 +106,7 @@ function isCommand(body: unknown): body is DeviceCommand {
 const errorMessages: Record<string, string> = {
   DEVICE_CODE_EXISTS: "Mã thiết bị đã tồn tại. Hãy chọn mã khác.",
   DEVICE_ALREADY_ASSIGNED: "Thiết bị đã được gán cho người dùng khác. Hãy tải lại danh sách.",
+  DEVICE_ASSIGNMENT_CHANGED: "Phân công đã thay đổi. Hãy đóng hộp thoại và tải lại danh sách.",
   USER_NOT_FOUND: "Không tìm thấy tài khoản người dùng đang hoạt động với email này.",
   DEVICE_API_TOKEN_ALREADY_ISSUED: "Thiết bị đã được cấp token. Hãy dùng token đã lưu khi cấp.",
   DEVICE_OFFLINE: "Thiết bị đang ngoại tuyến. Hãy kết nối Simulator rồi thử lại.",

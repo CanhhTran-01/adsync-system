@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { useApiQuery } from "../../api/useApiQuery";
 import { deviceErrorMessage, requestDevices } from "./api";
-import { AddDeviceDialog, AssignDeviceDialog, DeviceTokenDialog } from "./DeviceSetupDialogs";
+import { AddDeviceDialog, AssignDeviceDialog, DeviceTokenDialog, UnassignDeviceDialog } from "./DeviceSetupDialogs";
 import { DeviceList, DevicePager, DeviceSkeleton } from "./DeviceList";
 import type { DeviceAction } from "./DeviceList";
 import { DevicePlayDialog } from "./DevicePlayDialog";
@@ -32,8 +32,10 @@ export function DevicesPage({ isAdmin, ...access }: DeviceAccess & { isAdmin: bo
     <div className="device-toolbar">
       <h2 id="device-list-title">{title}</h2>
       <div className="device-tools">
-        <a className="media-button" href="/simulator/index.html" target="_blank" rel="noopener"
-          aria-label="Mở Simulator trong tab mới">Mở Simulator</a>
+        <a className="media-button" href="/simulator_1/index.html" target="_blank" rel="noopener"
+          aria-label="Mở Simulator 1 trong tab mới">Simulator 1</a>
+        <a className="media-button" href="/simulator_2/index.html" target="_blank" rel="noopener"
+          aria-label="Mở Simulator 2 trong tab mới">Simulator 2</a>
         <button type="button" className="media-button" disabled={state.status === "loading"}
           onClick={refresh}>Tải lại</button>
         {isAdmin && <button type="button" className="media-button media-button--primary"
@@ -56,6 +58,8 @@ export function DevicesPage({ isAdmin, ...access }: DeviceAccess & { isAdmin: bo
       onAdded={() => { firstPage(); dismiss(); }} />}
     {modal?.type === "assign" && <AssignDeviceDialog device={modal.device} access={access} onDismiss={dismiss}
       onAssigned={() => { refresh(); dismiss(); }} />}
+    {modal?.type === "unassign" && <UnassignDeviceDialog device={modal.device} access={access} onDismiss={dismiss}
+      onUnassigned={() => { refresh(); dismiss(); }} />}
     {modal?.type === "token" && <DeviceTokenDialog device={modal.device} access={access} onDismiss={dismiss} />}
     {modal?.type === "play" && <DevicePlayDialog device={modal.device} access={access} onDismiss={dismiss} />}
   </section>;

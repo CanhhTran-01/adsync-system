@@ -9,7 +9,7 @@ const mqttProvisioningBadges = {
   FAILED: { label: "Cấp thất bại", tone: "error" },
 } satisfies Record<MqttProvisioningStatus, { label: string; tone: string }>;
 
-export type DeviceAction = { type: "assign" | "token" | "play"; device: Device };
+export type DeviceAction = { type: "assign" | "unassign" | "token" | "play"; device: Device };
 
 export function DeviceList({ items, isAdmin, onAction }: {
   items: Device[];
@@ -44,8 +44,11 @@ export function DeviceList({ items, isAdmin, onAction }: {
             {lastSeenFormat.format(new Date(device.lastSeenAt))}
           </time> : "—"}</td>
           <td className="device-action">{isAdmin ? <div className="device-row-actions">
-            {!device.operatorUserId && <button type="button" className="media-button"
-              onClick={() => onAction({ type: "assign", device })}>Gán thiết bị</button>}
+            {device.operatorUserId
+              ? <button type="button" className="media-button"
+                onClick={() => onAction({ type: "unassign", device })}>Bỏ gán</button>
+              : <button type="button" className="media-button"
+                onClick={() => onAction({ type: "assign", device })}>Gán thiết bị</button>}
             <button type="button" className="media-button"
               onClick={() => onAction({ type: "token", device })}>Cấp token</button>
           </div> : <button type="button" className="media-button" disabled={!online}
