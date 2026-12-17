@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import type { ActionAccess, WorkspaceAccess } from "../../api/useApiAction";
 import { useApiQuery } from "../../api/useApiQuery";
 import { PanelFeedback, PanelSkeleton } from "../../components/PanelFeedback";
-import { deviceErrorMessage, requestDevices } from "../devices/api";
+import { requestDevices } from "../devices/api";
 import { mediaErrorMessage, requestMediaPage } from "../media/api";
 import { playbackLogErrorMessage, requestPlaybackLabels, requestPlaybackLogs } from "../playback-logs/api";
 import type { PlaybackLabels } from "../playback-logs/api";
@@ -17,7 +17,7 @@ const statusPoll = { interval: 15_000 };
 
 export function DashboardPage({ isAdmin, ...access }: ActionAccess & { isAdmin: boolean }) {
   const { accessToken, onSessionExpired } = access;
-  const loadDevices = useCallback((signal: AbortSignal) => requestDevices(accessToken, 0, signal, 5), [accessToken]);
+  const loadDevices = useCallback((signal: AbortSignal) => requestDevices(accessToken, 0, signal, 1), [accessToken]);
   const devices = useApiQuery(loadDevices, onSessionExpired, 0, statusPoll);
   const loadToday = useCallback((signal: AbortSignal) => requestPlaybackLogs(accessToken,
     { page: 0, size: 1, ...reportPeriods(new Date(), 1)[0] }, signal), [accessToken]);
@@ -37,23 +37,6 @@ export function DashboardPage({ isAdmin, ...access }: ActionAccess & { isAdmin: 
       </Metric>
       {isAdmin ? <ReadyMediaMetric {...access} /> : <LatestScheduleMetric {...access} />}
     </div>
-    <section className="operations-panel" aria-labelledby="dashboard-devices">
-      <header className="operations-panel-header">
-        <h2 id="dashboard-devices">Tình trạng thiết bị</h2><a href="#thiet-bi">Xem thiết bị</a>
-      </header>
-      {devices.state.status === "loading" && <PanelSkeleton label="Đang tải tình trạng thiết bị" />}
-      {devices.state.status === "error" && <PanelFeedback retry={devices.refresh}
-        message={deviceErrorMessage(devices.state.error, "Không tải được tình trạng thiết bị.")} />}
-      {devices.state.status === "ready" && (devices.state.data.items.length === 0
-        ? <PanelFeedback message={isAdmin ? "Chưa có thiết bị trong danh mục." : "Bạn chưa được gán thiết bị."} />
-        : <ul className="dashboard-devices">
-          {devices.state.data.items.map((device) => <li key={device.deviceId}>
-            <div><strong>{device.name}</strong><code>{device.deviceCode}</code></div>
-            <span className="device-status" data-tone={device.status === "ONLINE" ? "ok" : "neutral"}>
-              {device.status === "ONLINE" ? "Trực tuyến" : "Ngoại tuyến"}</span>
-          </li>)}
-        </ul>)}
-    </section>
     <RecentPlayback {...access} />
   </div>;
 }
