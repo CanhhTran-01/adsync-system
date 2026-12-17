@@ -33,6 +33,7 @@ record ScheduleVersionResponse(
 
   private static ScheduleVersionResponse from(Detail detail, List<UnassignedPlayback> unassigned) {
     var version = detail.version();
+    var concurrent = detail.entriesOverlappingOtherDevices();
     return new ScheduleVersionResponse(
         version.id(),
         version.versionNumber(),
@@ -42,7 +43,9 @@ record ScheduleVersionResponse(
         version.createdAt(),
         version.approvedAt(),
         version.publishedAt(),
-        detail.entries().stream().map(ScheduledEntry::from).toList(),
+        detail.entries().stream()
+            .map(entry -> ScheduledEntry.from(entry, concurrent.contains(entry.id())))
+            .toList(),
         unassigned);
   }
 
@@ -54,8 +57,9 @@ record ScheduleVersionResponse(
       UUID mediaId,
       Instant startAt,
       Instant endAt,
-      EntryStatus status) {
-    private static ScheduledEntry from(Entry entry) {
+      EntryStatus status,
+      boolean overlapsOtherDevice) {
+    private static ScheduledEntry from(Entry entry, boolean overlapsOtherDevice) {
       return new ScheduledEntry(
           entry.id(),
           entry.deviceId(),
@@ -64,7 +68,8 @@ record ScheduleVersionResponse(
           entry.mediaId(),
           entry.startAt(),
           entry.endAt(),
-          entry.status());
+          entry.status(),
+          overlapsOtherDevice);
     }
   }
 

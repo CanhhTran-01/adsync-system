@@ -2,7 +2,9 @@ package com.adsync.scheduling.domain;
 
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 public record ScheduleVersion(
@@ -69,6 +71,25 @@ public record ScheduleVersion(
   public record Detail(ScheduleVersion version, List<Entry> entries) {
     public Detail {
       entries = List.copyOf(entries);
+    }
+
+    public Set<UUID> entriesOverlappingOtherDevices() {
+      var overlaps = new HashSet<UUID>();
+      Entry latestEnding = null;
+      // Mỗi thiết bị có lịch không chồng giờ, nên lượt trước kết thúc muộn nhất đủ để dò lượt giao
+      // nhau.
+      for (Entry entry : entries.stream().sorted(Comparator.comparing(Entry::startAt)).toList()) {
+        if (latestEnding != null
+            && !entry.deviceId().equals(latestEnding.deviceId())
+            && entry.startAt().isBefore(latestEnding.endAt())) {
+          overlaps.add(entry.id());
+          overlaps.add(latestEnding.id());
+        }
+        if (latestEnding == null || entry.endAt().isAfter(latestEnding.endAt())) {
+          latestEnding = entry;
+        }
+      }
+      return overlaps;
     }
   }
 

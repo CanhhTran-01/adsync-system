@@ -101,7 +101,8 @@ class ScheduleControllerTest {
                         entry.mediaId(),
                         START,
                         START.plusSeconds(10),
-                        EntryStatus.PLANNED)),
+                        EntryStatus.PLANNED,
+                        false)),
                 List.of(
                     new UnassignedPlayback(
                         deviceId,
@@ -152,9 +153,36 @@ class ScheduleControllerTest {
                         entry.mediaId(),
                         entry.startAt(),
                         entry.endAt(),
-                        EntryStatus.PLANNED)),
+                        EntryStatus.PLANNED,
+                        false)),
                 null));
     verifyNoInteractions(drafts);
+  }
+
+  @Test
+  void identifiesParallelEntriesInTheNewDraftAndInTheStoredVersion() {
+    var version =
+        new ScheduleVersion(
+            UUID.randomUUID(), 4, Status.DRAFT, "0hard/0soft", user.id(), START, null, null);
+    UUID otherDevice = UUID.randomUUID();
+    UUID otherCampaign = UUID.randomUUID();
+    UUID otherPlaylist = UUID.randomUUID();
+    var first = entry(deviceId, campaignId, playlistId, 0, 10);
+    var second = entry(deviceId, campaignId, playlistId, 10, 20);
+    var after = entry(deviceId, campaignId, playlistId, 20, 30);
+    var parallel = entry(otherDevice, otherCampaign, otherPlaylist, 0, 20);
+    var detail = new Detail(version, List.of(first, parallel, second, after));
+    var campaigns = List.of(campaignId, otherCampaign);
+    when(drafts.createDraft(user, campaigns, WINDOW)).thenReturn(new Result(detail, List.of()));
+    when(schedules.get(user, version.id())).thenReturn(detail);
+
+    var draft = controller.optimize(user, new OptimizeRequest(campaigns, START, END)).getBody();
+    var stored = controller.get(user, version.id());
+
+    assertThat(draft.entries()).isEqualTo(stored.entries());
+    assertThat(stored.entries())
+        .extracting(ScheduledEntry::overlapsOtherDevice)
+        .containsExactly(true, true, true, false);
   }
 
   @Test
@@ -260,5 +288,17 @@ class ScheduleControllerTest {
     assertThatThrownBy(
             () -> controller.optimize(user, new OptimizeRequest(List.of(campaignId), START, END)))
         .isSameAs(error);
+  }
+
+  private static Entry entry(UUID device, UUID campaign, UUID playlist, int from, int to) {
+    return new Entry(
+        UUID.randomUUID(),
+        device,
+        campaign,
+        playlist,
+        UUID.randomUUID(),
+        START.plusSeconds(from),
+        START.plusSeconds(to),
+        EntryStatus.PLANNED);
   }
 }

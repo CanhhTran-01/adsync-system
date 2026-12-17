@@ -62,6 +62,36 @@ class ScheduleOptimizationServiceTest {
             tuple(second.id(), start.plusSeconds(10), end));
   }
 
+  @Test
+  void schedulesCampaignsBackToBackOnOneScreenWhileAnotherScreenPlaysInParallel() {
+    Instant middle = START.plusSeconds(10);
+    Instant end = START.plusSeconds(20);
+    UUID otherScreen = UUID.randomUUID();
+    var first = campaign(START, middle);
+    var next = campaign(START, end);
+    var parallel = campaign(START, end);
+    given(first, List.of(DEVICE), item(UUID.randomUUID(), Type.VIDEO, 1, 10));
+    given(next, List.of(DEVICE), item(UUID.randomUUID(), Type.VIDEO, 1, 10));
+    given(parallel, List.of(otherScreen), item(UUID.randomUUID(), Type.VIDEO, 1, 20));
+
+    var plan =
+        new ScheduleOptimizationService(inputs, new TimefoldScheduleSolver())
+            .optimize(user, List.of(first.id(), next.id(), parallel.id()), new Window(START, end));
+
+    assertThat(plan.score()).isEqualTo("0hard/0soft");
+    assertThat(plan.unassigned()).isEmpty();
+    assertThat(plan.entries())
+        .extracting(
+            entry -> entry.playback().campaignId(),
+            entry -> entry.playback().deviceId(),
+            Entry::startAt,
+            Entry::endAt)
+        .containsExactlyInAnyOrder(
+            tuple(first.id(), DEVICE, START, middle),
+            tuple(next.id(), DEVICE, middle, end),
+            tuple(parallel.id(), otherScreen, START, end));
+  }
+
   @ParameterizedTest
   @CsvSource({"1, 5", "-5, -1", "-2147483648, 2147483647"})
   void prefersTheHigherPriorityCampaignWhenOnlyOnePlaybackFits(int lower, int higher) {
