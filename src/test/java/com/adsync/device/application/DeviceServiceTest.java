@@ -22,9 +22,11 @@ import com.adsync.identity.application.CurrentUser;
 import com.adsync.identity.application.IdentityService;
 import com.adsync.identity.domain.UserAccount.Role;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -82,13 +84,13 @@ class DeviceServiceTest {
   @Test
   void adminReceivesTheInitialTokenAfterSavingItsHash() {
     UUID deviceId = UUID.randomUUID();
-    when(devices.saveApiTokenHashIfMissing(eq(deviceId), any(byte[].class), any(Instant.class)))
+    when(devices.saveApiTokenHash(eq(deviceId), any(byte[].class), any(Instant.class)))
         .thenReturn(true);
 
     String token = service.issueApiToken(admin, deviceId);
 
     var hash = ArgumentCaptor.forClass(byte[].class);
-    verify(devices).saveApiTokenHashIfMissing(eq(deviceId), hash.capture(), any(Instant.class));
+    verify(devices).saveApiTokenHash(eq(deviceId), hash.capture(), any(Instant.class));
     assertThat(apiTokens.hash(token))
         .hasValueSatisfying(value -> assertThat(value).isEqualTo(hash.getValue()));
     verifyNoMoreInteractions(devices);
@@ -112,16 +114,34 @@ class DeviceServiceTest {
   }
 
   @Test
-  void issuingASecondTokenReturnsConflict() {
-    var device = deviceAssignedTo(user.id(), MqttProvisioningStatus.NOT_REQUESTED);
-    when(devices.find(device.id())).thenReturn(Optional.of(device));
+  void issuingASecondTokenReplacesTheTokenUsedForAuthentication() {
+    UUID deviceId = UUID.randomUUID();
+    var storedHash = new AtomicReference<byte[]>();
+    when(devices.saveApiTokenHash(eq(deviceId), any(byte[].class), any(Instant.class)))
+        .thenAnswer(
+            invocation -> {
+              storedHash.set(invocation.getArgument(1, byte[].class));
+              return true;
+            });
+    when(devices.findDeviceIdByApiTokenHash(any(byte[].class)))
+        .thenAnswer(
+            invocation ->
+                Arrays.equals(storedHash.get(), invocation.getArgument(0, byte[].class))
+                    ? Optional.of(deviceId)
+                    : Optional.empty());
 
-    assertThatThrownBy(() -> service.issueApiToken(admin, device.id()))
+    String firstToken = service.issueApiToken(admin, deviceId);
+    assertThat(service.authenticateApiToken(firstToken)).isEqualTo(deviceId);
+
+    String secondToken = service.issueApiToken(admin, deviceId);
+
+    assertThat(secondToken).isNotEqualTo(firstToken);
+    assertThat(service.authenticateApiToken(secondToken)).isEqualTo(deviceId);
+    assertThatThrownBy(() -> service.authenticateApiToken(firstToken))
         .isInstanceOfSatisfying(
             AppException.class,
             error ->
-                assertThat(error.getErrorCode())
-                    .isEqualTo(ErrorCode.DEVICE_API_TOKEN_ALREADY_ISSUED));
+                assertThat(error.getErrorCode()).isEqualTo(ErrorCode.INVALID_DEVICE_API_TOKEN));
   }
 
   @Test

@@ -65,10 +65,6 @@ public enum ErrorCode {
       "DEVICE_MQTT_CONFIGURATION_NOT_READY",
       "Device MQTT configuration is not ready",
       HttpStatus.CONFLICT),
-  DEVICE_API_TOKEN_ALREADY_ISSUED(
-      "DEVICE_API_TOKEN_ALREADY_ISSUED",
-      "Device API token has already been issued",
-      HttpStatus.CONFLICT),
   DEVICE_OFFLINE("DEVICE_OFFLINE", "Device is offline", HttpStatus.CONFLICT),
   DEVICE_ALREADY_ASSIGNED(
       "DEVICE_ALREADY_ASSIGNED", "Device is already assigned to another user", HttpStatus.CONFLICT),

@@ -59,14 +59,11 @@ public class DeviceService {
             .hash(token)
             .orElseThrow(() -> new IllegalStateException("Generated device API token is invalid"));
 
-    // Chỉ trả token gốc khi bản băm của lần cấp này được ghi thành công.
-    if (devices.saveApiTokenHashIfMissing(deviceId, tokenHash, Instant.now())) {
-      return token;
-    }
-    if (devices.find(deviceId).isEmpty()) {
+    // Thay bản băm trong một lần cập nhật để token cũ mất hiệu lực khi giao dịch hoàn tất.
+    if (!devices.saveApiTokenHash(deviceId, tokenHash, Instant.now())) {
       throw new AppException(ErrorCode.DEVICE_NOT_FOUND);
     }
-    throw new AppException(ErrorCode.DEVICE_API_TOKEN_ALREADY_ISSUED);
+    return token;
   }
 
   public UUID authenticateApiToken(String token) {

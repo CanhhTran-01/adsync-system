@@ -88,7 +88,6 @@ interface JpaDevices extends JpaRepository<DeviceEntity, UUID> {
       nativeQuery = true)
   int insertCatalogDevice(UUID id, String code, String name, Instant now);
 
-  // Chỉ lưu khi cột còn trống để hai lượt cấp không thay thế token của nhau.
   @Modifying
   @Query(
       value =
@@ -96,11 +95,10 @@ interface JpaDevices extends JpaRepository<DeviceEntity, UUID> {
       update devices
       set device_api_token_hash = :tokenHash, updated_at = :now
       where id = :deviceId
-        and device_api_token_hash is null
         and octet_length(cast(:tokenHash as bytea)) = 32
       """,
       nativeQuery = true)
-  int saveDeviceApiTokenHashIfMissing(UUID deviceId, byte[] tokenHash, Instant now);
+  int saveDeviceApiTokenHash(UUID deviceId, byte[] tokenHash, Instant now);
 
   @Query(
       value = "select id from devices where device_api_token_hash = cast(:tokenHash as bytea)",
