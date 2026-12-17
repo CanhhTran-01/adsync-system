@@ -139,7 +139,7 @@ export function DeviceTokenDialog({ device, access, onDismiss }: {
     <div className="device-form">
       <p><strong>{device.name}</strong> <span className="device-code">{device.deviceCode}</span></p>
       {token ? <>
-        <p>Token chỉ hiển thị lần này. Sao chép và dán vào Simulator trước khi đóng.</p>
+        <p>Token chỉ hiển thị lần này. Hãy sao chép và nhập token mới trên thiết bị hoặc Simulator.</p>
         <label htmlFor="issued-device-token">Token thiết bị</label>
         <input id="issued-device-token" className="device-code" value={token} readOnly spellCheck={false}
           onFocus={(event) => event.currentTarget.select()} />
@@ -150,7 +150,7 @@ export function DeviceTokenDialog({ device, access, onDismiss }: {
             onClick={() => void copyToken(token)}>Sao chép token</button>
         </div>
       </> : <>
-        <p>AdSync cấp token một lần cho thiết bị này. Hãy chuẩn bị sao chép token sau khi cấp.</p>
+        <p>Cấp token mới sẽ vô hiệu hóa token hiện tại của thiết bị, nếu có.</p>
         {action.errorMessage && <p role="alert" className="device-error">{action.errorMessage}</p>}
         <div className="device-dialog-actions">
           <button className="media-button" type="button" disabled={action.busy} onClick={onDismiss}>Hủy</button>
