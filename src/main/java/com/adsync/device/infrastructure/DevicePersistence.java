@@ -41,6 +41,11 @@ class DevicePersistence implements Devices {
   }
 
   @Override
+  public void releaseAssignment(UUID deviceId, Instant now) {
+    devices.releaseAssignment(deviceId, now);
+  }
+
+  @Override
   public Optional<Device> find(UUID id) {
     return devices.findById(id).map(DeviceEntity::toDomain);
   }

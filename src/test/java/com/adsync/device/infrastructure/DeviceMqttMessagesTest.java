@@ -41,12 +41,13 @@ class DeviceMqttMessagesTest {
     var payload = new PlayPayload(mediaId, "http://minio/video", "checksum", Type.VIDEO);
     var play =
         new CommandMessage(
-            UUID.randomUUID(), deviceId, CommandType.PLAY, now, now.plusSeconds(120), payload);
+            UUID.randomUUID(), deviceId, CommandType.PLAY, 1, now, now.plusSeconds(120), payload);
 
     var json = new JsonMapper().readTree(handler.encode(play));
 
     assertThat(json.path("issuedAt").asString()).isEqualTo("2026-12-14T04:00:00Z");
     assertThat(json.path("expiresAt").asString()).isEqualTo("2026-12-14T04:02:00Z");
+    assertThat(json.path("assignmentVersion").asInt()).isEqualTo(1);
     assertThat(json.path("payload").path("mediaType").asString()).isEqualTo("VIDEO");
     assertThat(json.path("payload").path("checksumSha256").asString()).isEqualTo("checksum");
     assertThat(json.path("payload").path("downloadUrl").asString()).isEqualTo("http://minio/video");
@@ -70,6 +71,7 @@ class DeviceMqttMessagesTest {
             UUID.randomUUID(),
             deviceId,
             CommandType.PUBLISH_SCHEDULE,
+            0,
             now,
             now.plusSeconds(120),
             new SchedulePayload(versionId, List.of(entry)));
@@ -97,6 +99,7 @@ class DeviceMqttMessagesTest {
             UUID.randomUUID(),
             deviceId,
             CommandType.PUBLISH_SCHEDULE,
+            0,
             now,
             now.plusSeconds(120),
             new SchedulePayload(UUID.randomUUID(), List.of()));

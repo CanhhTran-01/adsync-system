@@ -5,6 +5,7 @@ import com.adsync.campaign.domain.Campaign;
 import com.adsync.campaign.domain.Campaign.Detail;
 import com.adsync.campaign.domain.Campaign.NameMatch.Candidate;
 import com.adsync.campaign.infrastructure.JpaCampaigns.DetailRow;
+import com.adsync.device.application.DeviceService.AssignmentReleased;
 import com.adsync.device.application.PlaybackCampaignTargets;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -16,6 +17,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
@@ -117,5 +119,13 @@ class CampaignPersistence implements Campaigns, PlaybackCampaignTargets {
         .map(id -> new CampaignDeviceEntity(campaignId, id))
         .forEach(entityManager::persist);
     entityManager.getReference(CampaignEntity.class, campaignId).setUpdatedAt(updatedAt);
+  }
+
+  @EventListener
+  public void removeReleasedDevice(AssignmentReleased event) {
+    entityManager
+        .createQuery("delete from CampaignDeviceEntity d where d.deviceId = :deviceId")
+        .setParameter("deviceId", event.deviceId())
+        .executeUpdate();
   }
 }

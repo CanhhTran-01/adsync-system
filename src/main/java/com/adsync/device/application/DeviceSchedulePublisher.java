@@ -1,6 +1,7 @@
 package com.adsync.device.application;
 
 import com.adsync.content.application.MediaDownloads;
+import com.adsync.device.domain.Device;
 import com.adsync.device.domain.Device.Command;
 import com.adsync.device.domain.Device.Command.Reference;
 import com.adsync.device.domain.Device.CommandStatus;
@@ -22,9 +23,17 @@ public class DeviceSchedulePublisher {
   private final MediaDownloads media;
 
   @Transactional
+  public void lockTargets(CurrentUser user, List<UUID> deviceIds) {
+    deviceIds.stream()
+        .distinct()
+        .sorted()
+        .forEach(id -> devices.requireAssignmentForUpdate(user, id));
+  }
+
+  @Transactional
   public Command enqueue(CurrentUser user, UUID deviceId, PublishSchedule schedule) {
     // Scheduling chọn phiên bản được phép phát hành. Device kiểm tra quyền với màn hình đích.
-    devices.requireAssignments(user, List.of(deviceId));
+    Device device = devices.requireAssignmentForUpdate(user, deviceId);
     schedule.entries().stream().map(Entry::mediaId).distinct().forEach(media::requireReady);
 
     var now = Instant.now();
@@ -39,7 +48,8 @@ public class DeviceSchedulePublisher {
             null,
             null,
             now,
-            null);
+            null,
+            device.assignmentVersion());
     commands.create(command);
     return command;
   }

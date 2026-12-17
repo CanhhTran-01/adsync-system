@@ -13,7 +13,8 @@ public record Device(
     MqttProvisioning mqttProvisioning,
     Instant lastSeenAt,
     String softwareVersion,
-    Instant createdAt) {
+    Instant createdAt,
+    int assignmentVersion) {
 
   public enum Status {
     ONLINE,
@@ -45,7 +46,8 @@ public record Device(
       Instant sentAt,
       Instant acknowledgedAt,
       Instant createdAt,
-      String lastError) {
+      String lastError,
+      int assignmentVersion) {
     public CommandType type() {
       return switch (payload) {
         case Play play -> CommandType.PLAY;

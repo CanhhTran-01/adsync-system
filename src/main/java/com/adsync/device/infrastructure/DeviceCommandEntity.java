@@ -30,6 +30,7 @@ class DeviceCommandEntity {
 
   @Id private UUID id;
   private UUID deviceId;
+  private int assignmentVersion;
 
   @Enumerated(EnumType.STRING)
   @Column(length = 32)
@@ -55,6 +56,7 @@ class DeviceCommandEntity {
   DeviceCommandEntity(Command command) {
     id = command.id();
     deviceId = command.deviceId();
+    assignmentVersion = command.assignmentVersion();
     commandType = command.type();
     payload = StoredPayload.from(command.payload());
     status = command.status();
@@ -75,7 +77,8 @@ class DeviceCommandEntity {
         sentAt,
         acknowledgedAt,
         createdAt,
-        lastError);
+        lastError,
+        assignmentVersion);
   }
 
   void claim(Instant now) {

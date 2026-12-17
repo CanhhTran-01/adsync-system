@@ -51,15 +51,20 @@ public class DevicePlayback {
             null,
             null,
             now,
-            null);
+            null,
+            device.assignmentVersion());
     commands.create(command);
     return command;
   }
 
   public Command get(CurrentUser user, UUID deviceId, UUID commandId) {
-    deviceService.get(user, deviceId);
+    Device device = deviceService.get(user, deviceId);
     return commands
         .find(deviceId, commandId)
+        .filter(
+            command ->
+                user.role() == Role.ADMIN
+                    || command.assignmentVersion() == device.assignmentVersion())
         .orElseThrow(() -> new AppException(ErrorCode.DEVICE_COMMAND_NOT_FOUND));
   }
 }

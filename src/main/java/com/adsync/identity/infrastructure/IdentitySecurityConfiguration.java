@@ -39,9 +39,17 @@ class IdentitySecurityConfiguration {
                 authorize
                     .dispatcherTypeMatchers(DispatcherType.ERROR)
                     .permitAll()
-                    .requestMatchers(HttpMethod.GET, "/simulator/**")
+                    .requestMatchers(
+                        HttpMethod.GET,
+                        "/simulator/**",
+                        "/simulator_1/index.html",
+                        "/simulator_2/index.html")
                     .permitAll()
-                    .requestMatchers(HttpMethod.HEAD, "/simulator/**")
+                    .requestMatchers(
+                        HttpMethod.HEAD,
+                        "/simulator/**",
+                        "/simulator_1/index.html",
+                        "/simulator_2/index.html")
                     .permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/v1/auth/login")
                     .permitAll()
@@ -104,6 +112,8 @@ class IdentitySecurityConfiguration {
                         "/api/v1/schedules/{scheduleVersionId}")
                     .hasRole("USER")
                     .requestMatchers(HttpMethod.PUT, "/api/v1/devices/{deviceId}/assignment")
+                    .hasRole("ADMIN")
+                    .requestMatchers(HttpMethod.DELETE, "/api/v1/devices/{deviceId}/assignment")
                     .hasRole("ADMIN")
                     .requestMatchers(
                         HttpMethod.POST,

@@ -12,12 +12,14 @@ import com.adsync.common.error.AppException;
 import com.adsync.common.error.ErrorCode;
 import com.adsync.content.application.MediaDownloads;
 import com.adsync.device.application.DevicePlaybackEventIngestion.Result;
+import com.adsync.device.domain.Device;
 import com.adsync.device.domain.PlaybackEvent;
 import com.adsync.device.domain.PlaybackEvent.ScheduleReference;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class DevicePlaybackEventIngestionTest {
@@ -28,8 +30,16 @@ class DevicePlaybackEventIngestionTest {
   private final PlaybackScheduleEntries schedules = mock(PlaybackScheduleEntries.class);
   private final PlaybackCampaignTargets campaigns = mock(PlaybackCampaignTargets.class);
   private final MediaDownloads media = mock(MediaDownloads.class);
+  private final Devices devices = mock(Devices.class);
   private final DevicePlaybackEventIngestion ingestion =
-      new DevicePlaybackEventIngestion(logs, schedules, campaigns, media);
+      new DevicePlaybackEventIngestion(logs, schedules, campaigns, media, devices);
+
+  @BeforeEach
+  void currentAssignment() {
+    var device = mock(Device.class);
+    when(device.assignmentVersion()).thenReturn(2);
+    when(devices.find(deviceId)).thenReturn(Optional.of(device));
+  }
 
   @Test
   void writesUniqueEventsInLockOrderAndCountsBothKindsOfDuplicate() {
@@ -49,7 +59,7 @@ class DevicePlaybackEventIngestionTest {
 
   @Test
   void rejectsAReversedWindowBeforeWritingAnyEvent() {
-    var invalid = new PlaybackEvent(UUID.randomUUID(), null, null, null, END, START, "FAILED");
+    var invalid = new PlaybackEvent(UUID.randomUUID(), null, null, null, END, START, "FAILED", 0);
 
     assertThatThrownBy(
             () -> ingestion.ingest(deviceId, List.of(event(UUID.randomUUID(), "FAILED"), invalid)))
@@ -58,6 +68,17 @@ class DevicePlaybackEventIngestionTest {
             exception ->
                 assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR));
     verifyNoInteractions(logs, schedules, campaigns, media);
+  }
+
+  @Test
+  void rejectsEventsFromAnAssignmentThatDoesNotExist() {
+    var future = new PlaybackEvent(UUID.randomUUID(), null, null, null, START, END, "COMPLETED", 3);
+
+    assertThatThrownBy(() -> ingestion.ingest(deviceId, List.of(future)))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR));
+    verifyNoInteractions(logs);
   }
 
   @Test
@@ -108,6 +129,6 @@ class DevicePlaybackEventIngestionTest {
   }
 
   private static PlaybackEvent event(UUID id, String result) {
-    return new PlaybackEvent(id, null, null, null, START, END, result);
+    return new PlaybackEvent(id, null, null, null, START, END, result, 0);
   }
 }

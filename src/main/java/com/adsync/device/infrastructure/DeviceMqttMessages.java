@@ -74,6 +74,7 @@ class DeviceMqttMessages {
       UUID commandId,
       UUID deviceId,
       CommandType type,
+      int assignmentVersion,
       @JsonFormat(shape = JsonFormat.Shape.STRING) Instant issuedAt,
       @JsonFormat(shape = JsonFormat.Shape.STRING) Instant expiresAt,
       OutboundPayload payload) {}

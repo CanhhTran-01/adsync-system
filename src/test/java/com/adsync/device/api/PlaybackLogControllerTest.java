@@ -40,7 +40,7 @@ class PlaybackLogControllerTest {
     Instant end = start.plusSeconds(10);
     var event =
         new PlaybackEvent(
-            UUID.randomUUID(), UUID.randomUUID(), null, null, start, end, "COMPLETED");
+            UUID.randomUUID(), UUID.randomUUID(), null, null, start, end, "COMPLETED", 0);
     var log = new Log(UUID.randomUUID(), deviceId, event, end.plusSeconds(10));
     var page = PageRequest.of(1, 2);
     when(logs.list(user, new Filter(deviceId, start, end), page))

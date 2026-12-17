@@ -24,11 +24,12 @@ class DeviceScheduleEvidencePersistence implements Plans {
     return jdbc.sql(
             """
         with assigned as (
-          select id, name from devices where operator_user_id = :operatorId
+          select id, name, assignment_version from devices where operator_user_id = :operatorId
         ), acknowledged as (
           select c.device_id, c.acknowledged_at, c.payload,
                  row_number() over (partition by c.device_id order by c.created_at, c.id) as issued_order
-          from device_commands c join assigned d on d.id = c.device_id
+          from device_commands c join assigned d
+            on d.id = c.device_id and d.assignment_version = c.assignment_version
           where c.command_type = 'PUBLISH_SCHEDULE' and c.status = 'ACKNOWLEDGED'
             and c.acknowledged_at < :toAt
         ), observed as (

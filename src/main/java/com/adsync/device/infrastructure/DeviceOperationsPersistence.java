@@ -65,7 +65,7 @@ class DeviceOperationsPersistence implements DeviceOperationsMetrics {
                count(*) filter (where c.status = 'EXPIRED') as expired
         """
             + SCHEDULE_COMMANDS;
-    return within(scoped(sql, operatorId, "and"), from, to)
+    return within(scopedActivity(sql, operatorId, "c", ""), from, to)
         .query(
             (rs, row) ->
                 new ScheduleAckCounts(
@@ -86,7 +86,7 @@ class DeviceOperationsPersistence implements DeviceOperationsMetrics {
                count(distinct p.device_id) as reporting_devices
         """
             + PLAYBACK;
-    return within(scoped(sql, operatorId, "and"), from, to)
+    return within(scopedActivity(sql, operatorId, "p", ""), from, to)
         .query(
             (rs, row) ->
                 new PlaybackCounts(
@@ -123,7 +123,8 @@ class DeviceOperationsPersistence implements DeviceOperationsMetrics {
     String sql =
         "select c.id, d.name, c.status, c.created_at, c.acknowledged_at\n" + SCHEDULE_COMMANDS;
     return within(
-            scoped(sql, operatorId, "and", "order by c.created_at desc, c.id desc limit :limit"),
+            scopedActivity(
+                sql, operatorId, "c", "order by c.created_at desc, c.id desc limit :limit"),
             from,
             to)
         .param("limit", limit)
@@ -142,7 +143,8 @@ class DeviceOperationsPersistence implements DeviceOperationsMetrics {
   public List<PlaybackActivity> findPlayback(UUID operatorId, Instant from, Instant to, int limit) {
     String sql = "select p.id, d.name, p.started_at, p.ended_at, p.result\n" + PLAYBACK;
     return within(
-            scoped(sql, operatorId, "and", "order by p.started_at desc, p.id desc limit :limit"),
+            scopedActivity(
+                sql, operatorId, "p", "order by p.started_at desc, p.id desc limit :limit"),
             from,
             to)
         .param("limit", limit)
@@ -159,6 +161,17 @@ class DeviceOperationsPersistence implements DeviceOperationsMetrics {
 
   private JdbcClient.StatementSpec scoped(String sql, UUID operatorId, String conjunction) {
     return scoped(sql, operatorId, conjunction, "");
+  }
+
+  private JdbcClient.StatementSpec scopedActivity(
+      String sql, UUID operatorId, String alias, String suffix) {
+    return operatorId == null
+        ? jdbc.sql(sql + suffix)
+        : scoped(
+            sql,
+            operatorId,
+            "and",
+            "and d.assignment_version = " + alias + ".assignment_version\n" + suffix);
   }
 
   private JdbcClient.StatementSpec scoped(

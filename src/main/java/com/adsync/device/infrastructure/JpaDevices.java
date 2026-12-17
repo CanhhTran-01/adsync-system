@@ -67,7 +67,6 @@ interface JpaDevices extends JpaRepository<DeviceEntity, UUID> {
       select mqtt_password_ciphertext
       from devices
       where id = :deviceId
-        and operator_user_id is not null
         and mqtt_provisioning_status = 'PROVISIONED'
         and octet_length(mqtt_password_ciphertext) > 0
       """,
@@ -108,17 +107,37 @@ interface JpaDevices extends JpaRepository<DeviceEntity, UUID> {
       nativeQuery = true)
   Optional<UUID> findDeviceIdByApiTokenHash(byte[] tokenHash);
 
-  // Gán người dùng và đưa thiết bị vào hàng đợi MQTT trong cùng một câu lệnh.
+  // Giữ tài khoản MQTT đã cấp và xếp hàng cấp cho thiết bị còn lại.
   @Modifying(clearAutomatically = true)
   @Query(
       value =
           """
       update devices
-      set operator_user_id = :operatorId, mqtt_provisioning_status = 'PENDING', updated_at = :now
+      set operator_user_id = :operatorId,
+        mqtt_provisioning_status = case
+          when mqtt_provisioning_status = 'PROVISIONED' then 'PROVISIONED' else 'PENDING' end,
+        updated_at = :now
       where id = :deviceId and operator_user_id is null
       """,
       nativeQuery = true)
   void assignIfUnassigned(UUID deviceId, UUID operatorId, Instant now);
+
+  @Modifying(clearAutomatically = true, flushAutomatically = true)
+  @Query(
+      value =
+          """
+      update devices
+      set operator_user_id = null,
+        assignment_version = assignment_version + 1,
+        mqtt_provisioning_status = case
+          when mqtt_provisioning_status = 'PROVISIONED' then 'PROVISIONED' else 'NOT_REQUESTED' end,
+        mqtt_provisioning_attempt_count = 0,
+        mqtt_provisioning_next_attempt_at = null,
+        updated_at = :now
+      where id = :deviceId and operator_user_id is not null
+      """,
+      nativeQuery = true)
+  void releaseAssignment(UUID deviceId, Instant now);
 
   // Chỉ ghi bản mã lần đầu để các lần thử lại dùng cùng mật khẩu.
   @Modifying

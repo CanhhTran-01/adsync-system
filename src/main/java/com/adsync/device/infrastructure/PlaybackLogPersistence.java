@@ -38,9 +38,9 @@ class PlaybackLogPersistence implements PlaybackLogs {
                 """
             insert into playback_logs
                 (id, device_id, event_id, media_asset_id, campaign_id, schedule_entry_id,
-                 started_at, ended_at, result)
+                 started_at, ended_at, result, assignment_version)
             values (:id, :deviceId, :eventId, :mediaId, :campaignId, :scheduleEntryId,
-                    :startedAt, :endedAt, :result)
+                    :startedAt, :endedAt, :result, :assignmentVersion)
             on conflict (device_id, event_id) do nothing
             """)
             .param("id", UUID.randomUUID())
@@ -52,6 +52,7 @@ class PlaybackLogPersistence implements PlaybackLogs {
             .param("startedAt", event.startedAt().atOffset(ZoneOffset.UTC))
             .param("endedAt", event.endedAt().atOffset(ZoneOffset.UTC))
             .param("result", event.result())
+            .param("assignmentVersion", event.assignmentVersion())
             .update()
         == 1;
   }
@@ -81,6 +82,7 @@ class PlaybackLogPersistence implements PlaybackLogs {
                count(*) filter (where l.started_at >= :goalFrom and l.started_at < :goalTo) as toward_target
         from playback_logs l join devices d on d.id = l.device_id
         where d.operator_user_id = :operatorId and l.campaign_id = :campaignId and l.result = 'COMPLETED'
+          and l.assignment_version = d.assignment_version
           and ((l.started_at >= :fromAt and l.started_at < :toAt)
             or (l.started_at >= :goalFrom and l.started_at < :goalTo))
         group by l.device_id, d.name
@@ -111,6 +113,7 @@ class PlaybackLogPersistence implements PlaybackLogs {
           and exists (
               select 1 from devices d
               where d.id = l.device_id and d.operator_user_id = :operatorId
+                and d.assignment_version = l.assignment_version
           )
           """);
       parameters.put("operatorId", operatorId);
@@ -132,7 +135,8 @@ class PlaybackLogPersistence implements PlaybackLogs {
         jdbc.sql(
                 """
             select l.id, l.device_id, l.event_id, l.media_asset_id, l.campaign_id,
-                l.schedule_entry_id, l.started_at, l.ended_at, l.result, l.received_at
+                            l.schedule_entry_id, l.started_at, l.ended_at, l.result, l.received_at,
+                            l.assignment_version
             """
                     + conditions
                     + " order by l.started_at desc, l.id desc limit :size offset :offset")
@@ -170,7 +174,8 @@ class PlaybackLogPersistence implements PlaybackLogs {
             row.getObject("schedule_entry_id", UUID.class),
             row.getObject("started_at", OffsetDateTime.class).toInstant(),
             row.getObject("ended_at", OffsetDateTime.class).toInstant(),
-            row.getString("result"));
+            row.getString("result"),
+            row.getInt("assignment_version"));
     return new Log(
         row.getObject("id", UUID.class),
         row.getObject("device_id", UUID.class),

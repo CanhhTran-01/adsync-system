@@ -90,6 +90,7 @@ class SchedulePublicationServiceTest {
     var inOrder = inOrder(lifecycle, schedules, inputs, devices);
     inOrder.verify(lifecycle).findOwnedForUpdate(versionId, owner.id());
     inOrder.verify(schedules).findOwnedDetail(versionId, owner.id());
+    inOrder.verify(devices).lockTargets(owner, List.of(firstDevice, secondDevice, firstDevice));
     inOrder.verify(inputs).load(owner, campaignId);
     inOrder.verify(devices).enqueue(owner, firstDevice, firstSchedule);
     inOrder.verify(devices).enqueue(owner, secondDevice, secondSchedule);
@@ -172,7 +173,7 @@ class SchedulePublicationServiceTest {
     expectError(() -> service.publish(owner, versionId, true), ErrorCode.SCHEDULE_INPUT_CHANGED);
 
     verify(lifecycle, never()).save(any());
-    verifyNoInteractions(devices);
+    verify(devices, never()).enqueue(any(), any(), any());
   }
 
   @Test
@@ -183,7 +184,7 @@ class SchedulePublicationServiceTest {
     expectError(() -> service.publish(owner, versionId, true), ErrorCode.SCHEDULE_INPUT_CHANGED);
 
     verify(lifecycle, never()).save(any());
-    verifyNoInteractions(devices);
+    verify(devices, never()).enqueue(any(), any(), any());
   }
 
   private void prepareApproved(List<Entry> entries) {
@@ -228,7 +229,8 @@ class SchedulePublicationServiceTest {
         null,
         null,
         START,
-        null);
+        null,
+        0);
   }
 
   private static void expectError(Runnable action, ErrorCode code) {

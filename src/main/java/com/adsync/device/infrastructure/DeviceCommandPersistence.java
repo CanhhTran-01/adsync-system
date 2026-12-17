@@ -53,6 +53,11 @@ class DeviceCommandPersistence implements DeviceCommands {
   }
 
   @Override
+  public void cancelActive(UUID deviceId, Instant now) {
+    commands.cancelActive(deviceId, now);
+  }
+
+  @Override
   @Transactional
   public void recordSent(Command command, Instant now) {
     commands

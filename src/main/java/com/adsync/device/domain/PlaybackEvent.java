@@ -10,11 +10,19 @@ public record PlaybackEvent(
     UUID scheduleEntryId,
     Instant startedAt,
     Instant endedAt,
-    String result) {
+    String result,
+    int assignmentVersion) {
 
   public PlaybackEvent withReferences(UUID mediaId, UUID campaignId, UUID scheduleEntryId) {
     return new PlaybackEvent(
-        eventId, mediaId, campaignId, scheduleEntryId, startedAt, endedAt, result);
+        eventId,
+        mediaId,
+        campaignId,
+        scheduleEntryId,
+        startedAt,
+        endedAt,
+        result,
+        assignmentVersion);
   }
 
   public record Log(UUID id, UUID deviceId, PlaybackEvent event, Instant receivedAt) {}

@@ -19,6 +19,8 @@ public interface DeviceCommands {
 
   void expireOrFail(Instant now);
 
+  void cancelActive(UUID deviceId, Instant now);
+
   void recordSent(Command command, Instant now);
 
   void recordFailure(Command command, String reason, Instant now);

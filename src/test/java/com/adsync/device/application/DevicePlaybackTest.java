@@ -12,6 +12,7 @@ import com.adsync.common.error.AppException;
 import com.adsync.common.error.ErrorCode;
 import com.adsync.content.application.MediaDownloads;
 import com.adsync.device.domain.Device;
+import com.adsync.device.domain.Device.Command;
 import com.adsync.device.domain.Device.CommandStatus;
 import com.adsync.device.domain.Device.MqttProvisioning;
 import com.adsync.identity.application.CurrentUser;
@@ -25,11 +26,12 @@ import org.junit.jupiter.api.Test;
 class DevicePlaybackTest {
   private final Devices devices = mock(Devices.class);
   private final DeviceCommands commands = mock(DeviceCommands.class);
+  private final DeviceService deviceService = mock(DeviceService.class);
   private final MediaDownloads media = mock(MediaDownloads.class);
   private final DevicePlayback playback =
       new DevicePlayback(
           devices,
-          mock(DeviceService.class),
+          deviceService,
           new DeviceTelemetry(devices, Duration.ofSeconds(45)),
           commands,
           media);
@@ -48,6 +50,7 @@ class DevicePlaybackTest {
     verify(commands).create(command);
     assertThat(command.status()).isEqualTo(CommandStatus.PENDING);
     assertThat(command.payload()).isEqualTo(new Device.Play(mediaId));
+    assertThat(command.assignmentVersion()).isEqualTo(2);
   }
 
   @Test
@@ -108,6 +111,23 @@ class DevicePlaybackTest {
     verifyNoInteractions(media, commands);
   }
 
+  @Test
+  void newOperatorCannotReadAnEarlierAssignmentsCommand() {
+    var device = mock(Device.class);
+    var earlierCommand = mock(Command.class);
+    UUID commandId = UUID.randomUUID();
+    when(device.assignmentVersion()).thenReturn(2);
+    when(earlierCommand.assignmentVersion()).thenReturn(1);
+    when(deviceService.get(operator, deviceId)).thenReturn(device);
+    when(commands.find(deviceId, commandId)).thenReturn(Optional.of(earlierCommand));
+
+    assertThatThrownBy(() -> playback.get(operator, deviceId, commandId))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error ->
+                assertThat(error.getErrorCode()).isEqualTo(ErrorCode.DEVICE_COMMAND_NOT_FOUND));
+  }
+
   private void assignedTo(UUID operatorId, Instant seenAt) {
     when(devices.findForUpdate(deviceId))
         .thenReturn(
@@ -120,6 +140,7 @@ class DevicePlaybackTest {
                     MqttProvisioning.notRequested(),
                     seenAt,
                     null,
-                    seenAt)));
+                    seenAt,
+                    2)));
   }
 }

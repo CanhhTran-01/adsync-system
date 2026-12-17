@@ -367,7 +367,9 @@ class CampaignServiceTest {
 
     var calls = inOrder(campaigns, devices);
     calls.verify(campaigns).findOwnedForUpdate(campaignId, user.id());
-    calls.verify(devices).requireAssignments(user, distinctIds);
+    distinctIds.stream()
+        .sorted()
+        .forEach(id -> calls.verify(devices).requireAssignmentForUpdate(user, id));
     calls.verify(campaigns).replaceDevices(eq(campaignId), eq(distinctIds), any(Instant.class));
   }
 
@@ -400,7 +402,7 @@ class CampaignServiceTest {
     lockedCampaign(campaignId);
     doThrow(new AppException(ErrorCode.DEVICE_NOT_FOUND))
         .when(devices)
-        .requireAssignments(user, ids);
+        .requireAssignmentForUpdate(user, ids.getLast());
 
     assertThatThrownBy(() -> service.replaceDevices(user, campaignId, ids))
         .isInstanceOfSatisfying(

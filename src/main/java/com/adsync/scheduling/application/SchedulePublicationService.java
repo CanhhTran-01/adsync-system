@@ -65,6 +65,8 @@ public class SchedulePublicationService {
     if (entries.isEmpty()) {
       throw new AppException(ErrorCode.SCHEDULE_EMPTY);
     }
+    // Kiểm tra các mục tiêu sau khi giữ khóa để bỏ gán không xen vào lúc phát hành.
+    devices.lockTargets(user, entries.stream().map(Entry::deviceId).toList());
     validateEntries(user, entries);
 
     // Lưu trạng thái và lệnh trong cùng giao dịch trước khi Device gửi qua MQTT.

@@ -6,10 +6,12 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import com.adsync.common.error.AppException;
 import com.adsync.common.error.ErrorCode;
 import com.adsync.content.application.MediaDownloads;
+import com.adsync.device.domain.Device;
 import com.adsync.device.domain.Device.CommandStatus;
 import com.adsync.device.domain.Device.CommandType;
 import com.adsync.device.domain.Device.PublishSchedule;
@@ -35,6 +37,9 @@ class DeviceSchedulePublisherTest {
   @Test
   void queuesTheScheduleForTheAssignedDeviceAndChecksRepeatedMediaOnce() {
     var schedule = schedule();
+    var device = mock(Device.class);
+    when(device.assignmentVersion()).thenReturn(2);
+    when(devices.requireAssignmentForUpdate(user, deviceId)).thenReturn(device);
 
     var command = publisher.enqueue(user, deviceId, schedule);
 
@@ -42,9 +47,10 @@ class DeviceSchedulePublisherTest {
     assertThat(command.deviceId()).isEqualTo(deviceId);
     assertThat(command.payload()).isEqualTo(schedule);
     assertThat(command.status()).isEqualTo(CommandStatus.PENDING);
+    assertThat(command.assignmentVersion()).isEqualTo(2);
     assertThat(command.expiresAt()).isEqualTo(command.createdAt().plusSeconds(120));
     var calls = inOrder(devices, media, commands);
-    calls.verify(devices).requireAssignments(user, List.of(deviceId));
+    calls.verify(devices).requireAssignmentForUpdate(user, deviceId);
     calls.verify(media).requireReady(mediaId);
     calls.verify(commands).create(command);
   }
@@ -52,7 +58,7 @@ class DeviceSchedulePublisherTest {
   @Test
   void doesNotQueueForAnInaccessibleDevice() {
     var failure = new AppException(ErrorCode.DEVICE_NOT_FOUND);
-    doThrow(failure).when(devices).requireAssignments(user, List.of(deviceId));
+    doThrow(failure).when(devices).requireAssignmentForUpdate(user, deviceId);
 
     assertThatThrownBy(() -> publisher.enqueue(user, deviceId, schedule())).isSameAs(failure);
     verifyNoInteractions(media, commands);

@@ -115,7 +115,8 @@ class DeviceControllerTest {
                 now,
                 now.plusSeconds(1),
                 now,
-                null));
+                null,
+                0));
 
     var jsonResponse = json.valueToTree(controller.command(user, deviceId, commandId));
 
@@ -136,6 +137,7 @@ class DeviceControllerTest {
             status, status == MqttProvisioningStatus.PROVISIONED ? createdAt : null),
         null,
         null,
-        createdAt);
+        createdAt,
+        0);
   }
 }

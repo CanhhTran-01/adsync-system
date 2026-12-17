@@ -26,7 +26,8 @@ class DeviceTelemetryTest {
     verify(devices).recordHeartbeat(heartbeat, now);
 
     var device =
-        new Device(id, "screen", "Screen", null, MqttProvisioning.notRequested(), now, "1.0", now);
+        new Device(
+            id, "screen", "Screen", null, MqttProvisioning.notRequested(), now, "1.0", now, 0);
     assertThat(telemetry.status(device, now.plusSeconds(44))).isEqualTo(Device.Status.ONLINE);
     assertThat(telemetry.status(device, now.plusSeconds(45))).isEqualTo(Device.Status.OFFLINE);
   }
@@ -34,7 +35,8 @@ class DeviceTelemetryTest {
   @Test
   void deviceWithoutAHeartbeatIsOffline() {
     var device =
-        new Device(id, "screen", "Screen", null, MqttProvisioning.notRequested(), null, null, now);
+        new Device(
+            id, "screen", "Screen", null, MqttProvisioning.notRequested(), null, null, now, 0);
 
     assertThat(telemetry.status(device, now)).isEqualTo(Device.Status.OFFLINE);
   }

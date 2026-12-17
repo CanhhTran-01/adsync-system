@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -12,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import com.adsync.common.error.AppException;
 import com.adsync.common.error.ErrorCode;
+import com.adsync.device.application.DeviceService.AssignmentReleased;
 import com.adsync.device.application.DeviceService.MqttConfiguration;
 import com.adsync.device.domain.Device;
 import com.adsync.device.domain.Device.MqttProvisioning;
@@ -27,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 
@@ -35,8 +38,10 @@ class DeviceServiceTest {
   private final DeviceApiTokens apiTokens = new DeviceApiTokens();
   private final ProvisionedMqttPasswords mqttPasswords = mock(ProvisionedMqttPasswords.class);
   private final IdentityService identity = mock(IdentityService.class);
+  private final DeviceCommands commands = mock(DeviceCommands.class);
+  private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
   private final DeviceService service =
-      new DeviceService(devices, apiTokens, mqttPasswords, identity);
+      new DeviceService(devices, apiTokens, mqttPasswords, identity, commands, events);
   private final CurrentUser admin =
       new CurrentUser(UUID.randomUUID(), "admin@example.test", "Admin", Role.ADMIN);
   private final CurrentUser user =
@@ -259,6 +264,54 @@ class DeviceServiceTest {
   }
 
   @Test
+  void adminReleasesDeviceAndCancelsItsActiveCommands() {
+    var device = deviceAssignedTo(user.id(), MqttProvisioningStatus.PROVISIONED);
+    when(devices.findForUpdate(device.id())).thenReturn(Optional.of(device));
+
+    service.unassign(admin, device.id(), device.assignmentVersion());
+
+    var changes = inOrder(devices, commands, events);
+    changes.verify(devices).findForUpdate(device.id());
+    changes.verify(commands).cancelActive(eq(device.id()), any(Instant.class));
+    changes.verify(devices).releaseAssignment(eq(device.id()), any(Instant.class));
+    changes.verify(events).publishEvent(new AssignmentReleased(device.id()));
+  }
+
+  @Test
+  void alreadyUnassignedDeviceDoesNotCancelCommandsOrAdvanceTheVersionAgain() {
+    var device = deviceAssignedTo(null, MqttProvisioningStatus.PROVISIONED);
+    when(devices.findForUpdate(device.id())).thenReturn(Optional.of(device));
+
+    service.unassign(admin, device.id(), device.assignmentVersion());
+
+    verify(devices).findForUpdate(device.id());
+    verifyNoMoreInteractions(devices);
+    verifyNoInteractions(commands, events);
+  }
+
+  @Test
+  void rejectsAnUnassignmentConfirmedAgainstAnOlderAssignment() {
+    var device = deviceAssignedTo(user.id(), MqttProvisioningStatus.PROVISIONED);
+    when(devices.findForUpdate(device.id())).thenReturn(Optional.of(device));
+
+    assertThatThrownBy(() -> service.unassign(admin, device.id(), device.assignmentVersion() - 1))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error ->
+                assertThat(error.getErrorCode()).isEqualTo(ErrorCode.DEVICE_ASSIGNMENT_CHANGED));
+    verifyNoInteractions(commands, events);
+  }
+
+  @Test
+  void userCannotReleaseADevice() {
+    assertThatThrownBy(() -> service.unassign(user, UUID.randomUUID(), 0))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
+    verifyNoInteractions(devices, commands, events);
+  }
+
+  @Test
   void adminCanListTheEntireCatalog() {
     var page = PageRequest.of(0, 20);
     var results = Page.<Device>empty(page);
@@ -342,6 +395,7 @@ class DeviceServiceTest {
         new MqttProvisioning(status, status == MqttProvisioningStatus.PROVISIONED ? now : null),
         null,
         null,
-        now);
+        now,
+        2);
   }
 }

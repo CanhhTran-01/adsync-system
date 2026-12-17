@@ -6,6 +6,7 @@ import com.adsync.device.application.DevicePlaybackEventIngestion;
 import com.adsync.device.application.DevicePlaybackEventIngestion.Result;
 import com.adsync.device.domain.PlaybackEvent;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -47,10 +48,18 @@ class DevicePlaybackEventsController {
       UUID scheduleEntryId,
       @NotNull Instant startedAt,
       @NotNull Instant endedAt,
-      @NotBlank @Size(max = 32) String result) {
+      @NotBlank @Size(max = 32) String result,
+      @Min(0) int assignmentVersion) {
     PlaybackEvent toDomain() {
       return new PlaybackEvent(
-          eventId, mediaId, campaignId, scheduleEntryId, startedAt, endedAt, result);
+          eventId,
+          mediaId,
+          campaignId,
+          scheduleEntryId,
+          startedAt,
+          endedAt,
+          result,
+          assignmentVersion);
     }
   }
 }

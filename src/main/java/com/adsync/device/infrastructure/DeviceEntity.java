@@ -36,6 +36,7 @@ class DeviceEntity {
   private Instant lastSeenAt;
   private String softwareVersion;
   private Instant createdAt;
+  private int assignmentVersion;
 
   Device toDomain() {
     return new Device(
@@ -46,6 +47,7 @@ class DeviceEntity {
         new MqttProvisioning(mqttProvisioningStatus, mqttProvisionedAt),
         lastSeenAt,
         softwareVersion,
-        createdAt);
+        createdAt,
+        assignmentVersion);
   }
 }

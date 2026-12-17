@@ -36,10 +36,11 @@ interface JpaDeviceCommands extends JpaRepository<DeviceCommandEntity, UUID> {
   @Query(
       value =
           """
-      select * from device_commands
-      where status in ('PENDING', 'SENT') and next_attempt_at <= :now
-        and expires_at > :now and attempt_count < :maxAttempts
-      order by next_attempt_at, id limit 1 for update skip locked
+      select c.* from device_commands c join devices d on d.id = c.device_id
+      where d.operator_user_id is not null and d.assignment_version = c.assignment_version
+        and c.status in ('PENDING', 'SENT') and c.next_attempt_at <= :now
+        and c.expires_at > :now and c.attempt_count < :maxAttempts
+      order by c.next_attempt_at, c.id limit 1 for update of c skip locked
       """,
       nativeQuery = true)
   Optional<DeviceCommandEntity> lockNext(Instant now, int maxAttempts);
@@ -57,4 +58,15 @@ interface JpaDeviceCommands extends JpaRepository<DeviceCommandEntity, UUID> {
       """,
       nativeQuery = true)
   void expireOrFail(Instant now, int maxAttempts);
+
+  @Modifying
+  @Query(
+      value =
+          """
+      update device_commands
+      set status = 'FAILED', last_error = 'DEVICE_UNASSIGNED', updated_at = :now
+      where device_id = :deviceId and status in ('PENDING', 'SENT')
+      """,
+      nativeQuery = true)
+  void cancelActive(UUID deviceId, Instant now);
 }

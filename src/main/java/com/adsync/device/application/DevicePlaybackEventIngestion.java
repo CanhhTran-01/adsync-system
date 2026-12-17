@@ -18,13 +18,22 @@ public class DevicePlaybackEventIngestion {
   private final PlaybackScheduleEntries schedules;
   private final PlaybackCampaignTargets campaigns;
   private final MediaDownloads media;
+  private final Devices devices;
 
   @Transactional
   public Result ingest(UUID deviceId, List<PlaybackEvent> events) {
+    int currentAssignment =
+        devices
+            .find(deviceId)
+            .orElseThrow(() -> new AppException(ErrorCode.DEVICE_NOT_FOUND))
+            .assignmentVersion();
     // Các lô chồng nhau ghi theo cùng thứ tự khóa; lần xuất hiện đầu tiên giữ nội dung.
     var unique = new TreeMap<UUID, PlaybackEvent>();
     for (var event : events) {
-      if (event.endedAt().isBefore(event.startedAt()) || event.result().indexOf('\0') >= 0) {
+      if (event.endedAt().isBefore(event.startedAt())
+          || event.result().indexOf('\0') >= 0
+          || event.assignmentVersion() < 0
+          || event.assignmentVersion() > currentAssignment) {
         throw new AppException(ErrorCode.VALIDATION_ERROR);
       }
       unique.putIfAbsent(event.eventId(), event);

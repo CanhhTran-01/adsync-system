@@ -27,7 +27,14 @@ class DevicePlaybackEventsControllerTest {
       new DevicePlaybackEventsController(playbackEvents);
   private final EventRequest event =
       new EventRequest(
-          UUID.randomUUID(), UUID.randomUUID(), null, null, Instant.EPOCH, Instant.EPOCH, "FAILED");
+          UUID.randomUUID(),
+          UUID.randomUUID(),
+          null,
+          null,
+          Instant.EPOCH,
+          Instant.EPOCH,
+          "FAILED",
+          2);
 
   @Test
   void returnsInsertAndDuplicateCountsForTheAuthenticatedDevice() {
@@ -60,7 +67,7 @@ class DevicePlaybackEventsControllerTest {
       assertThat(
               validator.validate(
                   new BatchRequest(
-                      List.of(new EventRequest(null, null, null, null, null, null, " ")))))
+                      List.of(new EventRequest(null, null, null, null, null, null, " ", 0)))))
           .hasSize(4);
     }
   }

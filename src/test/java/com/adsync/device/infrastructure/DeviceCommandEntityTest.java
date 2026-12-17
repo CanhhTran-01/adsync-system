@@ -29,7 +29,8 @@ class DeviceCommandEntityTest {
           null,
           null,
           now,
-          null);
+          null,
+          3);
   private final DeviceCommandEntity entity = new DeviceCommandEntity(queued);
 
   @Test
@@ -104,7 +105,8 @@ class DeviceCommandEntityTest {
             null,
             null,
             now,
-            null);
+            null,
+            0);
     var scheduled = new DeviceCommandEntity(command);
     var json = new JsonMapper();
     var stored = json.writeValueAsString(StoredPayload.from(schedule));

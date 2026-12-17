@@ -18,6 +18,8 @@ public interface Devices {
 
   void assignIfUnassigned(UUID deviceId, UUID operatorId, Instant now);
 
+  void releaseAssignment(UUID deviceId, Instant now);
+
   Optional<Device> find(UUID id);
 
   List<Device> findAllById(List<UUID> ids);

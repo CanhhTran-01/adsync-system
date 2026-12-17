@@ -14,6 +14,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -26,6 +27,8 @@ public class DeviceService {
   private final DeviceApiTokens apiTokens;
   private final ProvisionedMqttPasswords mqttPasswords;
   private final IdentityService identity;
+  private final DeviceCommands commands;
+  private final ApplicationEventPublisher events;
 
   @Transactional
   public Device addCatalogDevice(CurrentUser user, String code, String name) {
@@ -39,7 +42,8 @@ public class DeviceService {
             MqttProvisioning.notRequested(),
             null,
             null,
-            Instant.now());
+            Instant.now(),
+            0);
     if (!devices.addCatalogDevice(device)) {
       throw new AppException(ErrorCode.DEVICE_CODE_EXISTS);
     }
@@ -100,6 +104,35 @@ public class DeviceService {
     return device;
   }
 
+  @Transactional
+  public void unassign(CurrentUser admin, UUID deviceId, int assignmentVersion) {
+    requireAdmin(admin);
+    Device device =
+        devices
+            .findForUpdate(deviceId)
+            .orElseThrow(() -> new AppException(ErrorCode.DEVICE_NOT_FOUND));
+    if (device.operatorUserId() == null) {
+      return;
+    }
+    if (device.assignmentVersion() != assignmentVersion) {
+      throw new AppException(ErrorCode.DEVICE_ASSIGNMENT_CHANGED);
+    }
+
+    // Khóa thiết bị đến khi hủy lệnh và gỡ mục tiêu chiến dịch trong cùng giao dịch.
+    Instant now = Instant.now();
+    commands.cancelActive(deviceId, now);
+    devices.releaseAssignment(deviceId, now);
+    events.publishEvent(new AssignmentReleased(deviceId));
+  }
+
+  @Transactional(readOnly = true)
+  public Assignment deviceAssignment(String token) {
+    return devices
+        .find(authenticateApiToken(token))
+        .map(device -> new Assignment(device.assignmentVersion(), device.operatorUserId() != null))
+        .orElseThrow(() -> new AppException(ErrorCode.INVALID_DEVICE_API_TOKEN));
+  }
+
   public Page<Device> list(CurrentUser user, Pageable page) {
     return user.role() == Role.ADMIN
         ? devices.list(page)
@@ -133,6 +166,15 @@ public class DeviceService {
     }
   }
 
+  @Transactional
+  public Device requireAssignmentForUpdate(CurrentUser user, UUID deviceId) {
+    requireUser(user);
+    return devices
+        .findForUpdate(deviceId)
+        .filter(device -> user.id().equals(device.operatorUserId()))
+        .orElseThrow(() -> new AppException(ErrorCode.DEVICE_NOT_FOUND));
+  }
+
   private static void requireAdmin(CurrentUser user) {
     if (user.role() != Role.ADMIN) {
       throw new AppException(ErrorCode.FORBIDDEN);
@@ -144,6 +186,10 @@ public class DeviceService {
       throw new AppException(ErrorCode.FORBIDDEN);
     }
   }
+
+  public record Assignment(int assignmentVersion, boolean assigned) {}
+
+  public record AssignmentReleased(UUID deviceId) {}
 
   public record MqttConfiguration(UUID deviceId, String username, String password) {
     @Override

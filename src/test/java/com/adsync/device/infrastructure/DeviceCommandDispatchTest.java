@@ -109,7 +109,8 @@ class DeviceCommandDispatchTest {
         null,
         null,
         now,
-        null);
+        null,
+        1);
   }
 
   private PublishSchedule schedule() {

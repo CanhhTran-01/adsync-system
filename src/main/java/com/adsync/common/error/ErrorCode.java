@@ -72,6 +72,8 @@ public enum ErrorCode {
   DEVICE_OFFLINE("DEVICE_OFFLINE", "Device is offline", HttpStatus.CONFLICT),
   DEVICE_ALREADY_ASSIGNED(
       "DEVICE_ALREADY_ASSIGNED", "Device is already assigned to another user", HttpStatus.CONFLICT),
+  DEVICE_ASSIGNMENT_CHANGED(
+      "DEVICE_ASSIGNMENT_CHANGED", "Device assignment has changed", HttpStatus.CONFLICT),
   DEVICE_CODE_EXISTS(
       "DEVICE_CODE_EXISTS", "Device code is already registered", HttpStatus.CONFLICT),
   USER_EMAIL_EXISTS("USER_EMAIL_EXISTS", "Email is already registered", HttpStatus.CONFLICT),

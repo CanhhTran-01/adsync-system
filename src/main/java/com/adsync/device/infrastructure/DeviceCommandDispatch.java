@@ -63,6 +63,7 @@ class DeviceCommandDispatch {
               command.id(),
               command.deviceId(),
               command.type(),
+              command.assignmentVersion(),
               command.createdAt(),
               command.expiresAt(),
               payload));
