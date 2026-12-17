@@ -1,50 +1,73 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { Dialog } from "../../components/Dialog";
-import { addDevice, assignDevice, issueDeviceToken, unassignDevice } from "./api";
-import type { Device } from "./api";
+import { addDevice, assignDevice, issueDeviceToken, unassignDevice, updateDeviceMetadata } from "./api";
+import type { Device, DeviceMetadataChanges } from "./api";
 import { useDeviceAction } from "./useDeviceAction";
 import type { DeviceAccess } from "./useDeviceAction";
 
-export function AddDeviceDialog({ access, onDismiss, onAdded }: {
+export function DeviceMetadataDialog({ device, access, onDismiss, onSaved }: {
+  device?: Device;
   access: DeviceAccess;
   onDismiss: () => void;
-  onAdded: () => void;
+  onSaved: () => void;
 }) {
   const action = useDeviceAction(access);
   const [invalid, setInvalid] = useState<"code" | "name">();
+  const duplicateCode = action.errorCode === "DEVICE_CODE_EXISTS";
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const code = String(data.get("code") ?? "").trim();
     const name = String(data.get("name") ?? "").trim();
-    const field = !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(code) ? "code" : !name ? "name" : undefined;
+    const codeChanged = code !== device?.deviceCode && code.toLowerCase() !== device?.deviceCode;
+    const nameChanged = name !== device?.name;
+    const field = codeChanged && !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(code) ? "code" :
+      nameChanged && !name ? "name" : undefined;
     setInvalid(field);
     if (field) return;
-    void action.run((signal) => addDevice(access.accessToken, code, name, signal), () => {
-      access.onToast({ tone: "success", message: "Đã thêm thiết bị." });
-      onAdded();
-    }, "Không thêm được thiết bị.");
+
+    if (device && !codeChanged && !nameChanged) {
+      onDismiss();
+      return;
+    }
+    const changes: DeviceMetadataChanges = {};
+    if (codeChanged) changes.deviceCode = code;
+    if (nameChanged) changes.name = name;
+
+    void action.run((signal) => device
+      ? updateDeviceMetadata(access.accessToken, device.deviceId, changes, signal)
+      : addDevice(access.accessToken, code, name, signal), () => {
+      access.onToast({ tone: "success", message: device ? "Đã cập nhật thiết bị." : "Đã thêm thiết bị." });
+      onSaved();
+    }, device ? "Không cập nhật được thiết bị." : "Không thêm được thiết bị.");
   }
 
-  return <Dialog title="Thêm thiết bị" busy={action.busy} onDismiss={onDismiss}>
+  return <Dialog title={device ? "Chỉnh sửa thiết bị" : "Thêm thiết bị"} busy={action.busy} onDismiss={onDismiss}>
     <form className="device-form" onSubmit={submit}>
-      <label htmlFor="new-device-code">Mã thiết bị</label>
-      <input id="new-device-code" name="code" maxLength={64} required disabled={action.busy}
-        aria-invalid={invalid === "code"} aria-describedby="device-code-help" />
+      <label htmlFor="device-metadata-code">Mã thiết bị</label>
+      <input id="device-metadata-code" name="code" defaultValue={device?.deviceCode}
+        maxLength={64} required disabled={action.busy} aria-invalid={invalid === "code" || duplicateCode}
+        aria-describedby={duplicateCode ? "device-code-help device-metadata-error" : "device-code-help"}
+        onChange={() => {
+          if (invalid === "code") setInvalid(undefined);
+          action.clearError();
+        }} />
       <span id="device-code-help" className={invalid === "code" ? "device-error" : "device-help"}>
         Dùng 1–64 ký tự. Bắt đầu bằng chữ cái hoặc số, có thể dùng dấu gạch ngang và gạch dưới.
       </span>
-      <label htmlFor="new-device-name">Tên thiết bị</label>
-      <input id="new-device-name" name="name" maxLength={255} required disabled={action.busy}
-        aria-invalid={invalid === "name"} aria-describedby={invalid === "name" ? "device-name-error" : undefined} />
+      <label htmlFor="device-metadata-name">Tên thiết bị</label>
+      <input id="device-metadata-name" name="name" defaultValue={device?.name}
+        maxLength={255} required disabled={action.busy} aria-invalid={invalid === "name"}
+        aria-describedby={invalid === "name" ? "device-name-error" : undefined}
+        onChange={() => { if (invalid === "name") setInvalid(undefined); }} />
       {invalid === "name" && <p id="device-name-error" role="alert" className="device-error">Nhập tên thiết bị.</p>}
-      {action.errorMessage && <p role="alert" className="device-error">{action.errorMessage}</p>}
+      {action.errorMessage && <p role="alert" id="device-metadata-error" className="device-error">{action.errorMessage}</p>}
       <div className="device-dialog-actions">
         <button className="media-button" type="button" disabled={action.busy} onClick={onDismiss}>Hủy</button>
         <button className="media-button media-button--primary" type="submit" disabled={action.busy}>
-          {action.busy ? "Đang thêm…" : "Thêm thiết bị"}
+          {device ? (action.busy ? "Đang lưu…" : "Lưu thay đổi") : (action.busy ? "Đang thêm…" : "Thêm thiết bị")}
         </button>
       </div>
     </form>

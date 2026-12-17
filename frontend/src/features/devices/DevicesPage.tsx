@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { useApiQuery } from "../../api/useApiQuery";
 import { deviceErrorMessage, requestDevices } from "./api";
-import { AddDeviceDialog, AssignDeviceDialog, DeviceTokenDialog, UnassignDeviceDialog } from "./DeviceSetupDialogs";
+import { AssignDeviceDialog, DeviceMetadataDialog, DeviceTokenDialog, UnassignDeviceDialog } from "./DeviceSetupDialogs";
 import { DeviceList, DevicePager, DeviceSkeleton } from "./DeviceList";
 import type { DeviceAction } from "./DeviceList";
 import { DevicePlayDialog } from "./DevicePlayDialog";
@@ -54,8 +54,10 @@ export function DevicesPage({ isAdmin, ...access }: DeviceAccess & { isAdmin: bo
         <DevicePager page={state.data} disabled={false} label="Trang thiết bị" onPage={setPage} />
       </>)}
     </div>
-    {modal?.type === "add" && <AddDeviceDialog access={access} onDismiss={dismiss}
-      onAdded={() => { firstPage(); dismiss(); }} />}
+    {modal?.type === "add" && isAdmin && <DeviceMetadataDialog access={access} onDismiss={dismiss}
+      onSaved={() => { firstPage(); dismiss(); }} />}
+    {modal?.type === "edit" && isAdmin && <DeviceMetadataDialog device={modal.device} access={access} onDismiss={dismiss}
+      onSaved={() => { refresh(); dismiss(); }} />}
     {modal?.type === "assign" && <AssignDeviceDialog device={modal.device} access={access} onDismiss={dismiss}
       onAssigned={() => { refresh(); dismiss(); }} />}
     {modal?.type === "unassign" && <UnassignDeviceDialog device={modal.device} access={access} onDismiss={dismiss}

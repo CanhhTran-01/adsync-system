@@ -15,6 +15,8 @@ export interface Device {
   mqttProvisioningStatus?: MqttProvisioningStatus;
 }
 
+export type DeviceMetadataChanges = Partial<Pick<Device, "deviceCode" | "name">>;
+
 export const commandLabels = {
   PENDING: "Đang chờ gửi lệnh",
   SENT: "Đã gửi, đang chờ thiết bị xác nhận",
@@ -43,6 +45,12 @@ export function requestDevice(token: string, deviceId: string, signal: AbortSign
 
 export function addDevice(token: string, deviceCode: string, name: string, signal: AbortSignal) {
   return post("add device", `${path}/catalog`, token, { deviceCode, name }, isDevice, signal);
+}
+
+export function updateDeviceMetadata(token: string, deviceId: string, changes: DeviceMetadataChanges, signal: AbortSignal) {
+  return requestApi("update device metadata", devicePath(deviceId), token, isDevice, {
+    method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(changes), signal,
+  });
 }
 
 export function assignDevice(token: string, deviceId: string, email: string, signal: AbortSignal) {
@@ -111,6 +119,7 @@ const errorMessages: Record<string, string> = {
   DEVICE_API_TOKEN_ALREADY_ISSUED: "Thiết bị đã được cấp token. Hãy dùng token đã lưu khi cấp.",
   DEVICE_OFFLINE: "Thiết bị đang ngoại tuyến. Hãy kết nối Simulator rồi thử lại.",
   DEVICE_NOT_FOUND: "Không tìm thấy thiết bị.",
+  FORBIDDEN: "Tài khoản của bạn không có quyền thực hiện thao tác này.",
   MEDIA_NOT_READY: "Media chưa sẵn sàng để phát. Hãy chọn tệp khác.",
   NETWORK_ERROR: "Không kết nối được AdSync. Hãy thử lại.",
 };
