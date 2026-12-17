@@ -10,8 +10,8 @@ Simulator chạy trên trình duyệt và nhận lệnh MQTT `PLAY` và `PUBLISH
 
 ## Chạy demo
 
-1. Trong AdSync, vào **Thiết bị → Mở Simulator** hoặc truy cập `http://localhost:8083/simulator/index.html`. Dán token thiết bị và bấm **Kết nối**. Simulator chờ cấu hình MQTT tối đa hai phút. Nếu hết thời gian, kiểm tra thiết bị đã được gán và xem trạng thái cấp tài khoản MQTT trong danh mục thiết bị, rồi bấm **Kết nối** lại.
-2. Simulator tự kết nối sau khi nhận cấu hình, gửi heartbeat ngay và lặp lại mỗi 10 giây. Token được lưu theo tab sau khi kết nối thành công để tự kết nối khi tải lại. Bấm **Ngắt kết nối** để xóa token của tab. Mật khẩu MQTT chỉ được dùng trong bộ nhớ.
+1. Trong AdSync, vào **Thiết bị** và mở **Simulator 1** hoặc **Simulator 2**. Bạn cũng có thể mở `http://localhost:8083/simulator_1/index.html` và `http://localhost:8083/simulator_2/index.html` trực tiếp. Để thử hai thiết bị song song, mở hai tab và dán token của một thiết bị khác nhau vào mỗi tab. Bấm **Kết nối**. Simulator chờ cấu hình MQTT tối đa hai phút. Nếu hết thời gian, kiểm tra trạng thái cấp tài khoản MQTT trong danh mục thiết bị.
+2. Simulator tự kết nối sau khi nhận cấu hình, gửi heartbeat ngay và lặp lại mỗi 10 giây. Phiên kết nối được lưu riêng theo tab và theo bản Simulator sau khi kết nối thành công. Bấm **Ngắt kết nối** để xóa phiên đang dùng. Mật khẩu MQTT chỉ được dùng trong bộ nhớ.
 3. USER mở **Thiết bị của tôi**, đợi thiết bị hiện **Trực tuyến**, rồi bấm **Phát**, chọn media và bấm **Gửi lệnh phát**. Kiểm tra media xuất hiện trên Simulator và AdSync báo **Thiết bị đã xác nhận phát**. Simulator xác minh SHA-256 trước khi hiển thị. Video bắt đầu ở chế độ tắt tiếng và có thể bật tiếng trên trình phát.
 
 ## Phát theo lịch
@@ -22,6 +22,8 @@ Simulator chạy trên trình duyệt và nhận lệnh MQTT `PLAY` và `PUBLISH
 
 Mỗi thiết bị có một thư mục OPFS riêng cho lịch đang áp dụng và media đã xác minh. URL tải tạm thời chỉ dùng trong quá trình nhận lịch. Lệnh `PLAY` thủ công vẫn tải media trực tiếp và có thể chạy đến khi lượt phát theo lịch tiếp theo bắt đầu.
 
+Khi admin bỏ gán, Simulator dừng nội dung cũ sau lần kiểm tra AdSync kế tiếp và hiện **Đang chờ gán thiết bị**. Khi admin gán lại, Simulator dùng token đang lưu và chỉ khôi phục lịch của lần gán mới. Nếu Simulator đang offline, thay đổi có hiệu lực khi nó kết nối lại với AdSync.
+
 ## Đồng bộ nhật ký phát
 
 Simulator lưu từng lượt phát và `eventId` của lượt đó trong OPFS của thiết bị. Nhật ký có thời điểm bắt đầu, kết thúc và kết quả `COMPLETED`, `FAILED` hoặc `INTERRUPTED`. Media theo lịch hoàn tất khi phát hết hoặc chạy đến cuối khung giờ. Ảnh phát tay hoàn tất khi chuyển sang nội dung khác. Nếu khôi phục một lượt đang dở sau khi trình duyệt đóng đột ngột, Simulator ghi `INTERRUPTED` với thời điểm cuối cùng đã lưu.
@@ -30,4 +32,4 @@ Simulator gửi tối đa 100 lượt mỗi lô đến `POST /api/v1/devices/{de
 
 Để thử offline, áp dụng lịch có hai lượt sắp tới, ngắt mạng trong khi tab đang mở, rồi đợi các lượt kết thúc. Kết nối lại và kiểm tra thông báo **Đã đồng bộ … lượt phát** trong mục **Hoạt động**. Có thể xem thư mục `playback-events` của thiết bị trong OPFS trước khi kết nối lại.
 
-Thư viện Eclipse Paho JavaScript 1.1.0 và giấy phép đi kèm nằm trong `vendor/`. Chạy unit test bằng `node --test simulator/*.test.js` từ thư mục gốc.
+Hai thư mục Simulator có trang mở riêng và dùng chung mã phát, giao diện và thư viện Eclipse Paho trong `simulator_1`. Chạy unit test bằng `node --test simulator_1/*.test.js` từ thư mục gốc.

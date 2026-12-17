@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f5f6f0" />
+    <title>AdSync Simulator</title>
+    <link rel="stylesheet" href="/simulator/styles.css" />
+    <script src="/simulator/vendor/paho-mqtt-min.js" defer></script>
+    <script type="module" src="/simulator/player.js"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="shell topbar-inner">
+        <h1 class="brand">
+          <span class="brand-mark" aria-hidden="true">A</span>
+          <span>AdSync <span class="brand-detail">Simulator</span></span>
+        </h1>
+        <div id="connection-state" class="connection" role="status" data-state="offline">
+          Chưa kết nối
+        </div>
+      </div>
+    </header>
+
+    <main class="shell">
+      <div class="workspace">
+        <section class="screen" id="screen" aria-label="Màn hình phát">
+          <div id="media-display" class="media-display"></div>
+          <div id="screen-empty" class="screen-empty">
+            <span class="screen-outline" aria-hidden="true"></span>
+            <p>Chưa có nội dung</p>
+            <span id="screen-connect-hint">Kết nối thiết bị để nhận lệnh phát hoặc lịch từ AdSync.</span>
+          </div>
+          <div class="screen-bar">
+            <span id="playback-state" role="status">Đang chờ lệnh</span>
+            <span id="playing-media" class="mono"></span>
+            <button id="fullscreen" class="screen-fullscreen" type="button" aria-label="Toàn màn hình"
+              aria-pressed="false" title="Toàn màn hình">
+              <span aria-hidden="true">⛶</span>
+            </button>
+          </div>
+        </section>
+
+        <div class="sidebar">
+          <section class="card controls" aria-labelledby="connection-heading">
+            <h2 id="connection-heading">Kết nối MQTT</h2>
+            <form id="mqtt-form">
+              <div id="mqtt-settings">
+                <label for="device-token">Token thiết bị</label>
+                <input id="device-token" name="deviceToken" class="mono" type="password" required
+                  autocomplete="off" spellcheck="false" aria-describedby="token-help" />
+                <p id="token-help" class="meta">Dùng token do quản trị viên cấp.</p>
+                <details>
+                  <summary>Địa chỉ broker</summary>
+                  <label for="broker-url">MQTT qua WebSocket</label>
+                  <input id="broker-url" name="brokerUrl" class="mono" value="ws://127.0.0.1:9002/mqtt" required />
+                </details>
+              </div>
+              <p id="mqtt-error" class="feedback" role="alert" hidden></p>
+              <button id="connect" class="button primary" type="submit">Kết nối</button>
+              <button id="disconnect" class="button secondary" type="button" hidden>Ngắt kết nối</button>
+            </form>
+          </section>
+          <section class="card event-card" aria-labelledby="events-heading">
+            <div class="card-heading">
+              <h2 id="events-heading">Hoạt động</h2>
+              <span id="last-heartbeat" class="meta">Heartbeat chưa gửi</span>
+            </div>
+            <ol id="events" class="events" aria-live="polite" aria-relevant="additions">
+              <li class="event-empty">Nhật ký kết nối và lệnh phát sẽ hiện ở đây.</li>
+            </ol>
+          </section>
+        </div>
+      </div>
+    </main>
+  </body>
+</html>

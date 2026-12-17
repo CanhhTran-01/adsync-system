@@ -1,4 +1,4 @@
-import { waitForMqttConfiguration } from "./mqtt-configuration.js";
+import { readDeviceAssignment, waitForMqttConfiguration } from "./mqtt-configuration.js";
 import { downloadError, fetchMedia, isUuid, PlaybackError, validMedia, verifyChecksum } from "./media.js";
 import { PlaybackEventOutbox } from "./playback-events.js";
 import { parseSchedule, ScheduleCache } from "./schedule-cache.js";
@@ -7,7 +7,8 @@ import { SchedulePlayback } from "./schedule-playback.js";
 export { PlaybackError, verifyChecksum } from "./media.js";
 
 const get = id => document.getElementById(id);
-const connectionKey = "adsync:simulator-connection";
+const instance = globalThis.location?.pathname.match(/^\/simulator_([12])\//)?.[1];
+const connectionKey = instance ? `adsync:simulator-connection:${instance}` : "adsync:simulator-connection";
 let session;
 let displayed;
 
@@ -32,7 +33,7 @@ async function connectWithToken(token, address) {
     showConnectionError("Mở trang qua localhost hoặc HTTPS để xác minh SHA-256.");
     return;
   }
-  const active = { abort: new AbortController(), pendingAcks: new Map() };
+  const active = { abort: new AbortController(), pendingAcks: new Map(), token, address: url.href };
   session = active;
   showConnectionError();
   setConnection("connecting", "Đang lấy cấu hình MQTT");
@@ -41,6 +42,7 @@ async function connectWithToken(token, address) {
       setConnection("connecting", "Đang chờ cấp tài khoản MQTT");
       get("disconnect").textContent = "Hủy kết nối";
     });
+    active.assignment = await readDeviceAssignment(token, active.abort.signal);
     if (session === active) startSession(active, url, token, config);
   } catch (error) {
     if (session !== active) return;
@@ -71,6 +73,7 @@ function startSession(active, url, token, { deviceId, username, password }) {
       logEvent("Đã kết nối và đăng ký topic lệnh.");
       for (const result of active.pendingAcks.values()) sendAck(active, result);
       active.playbackEvents.requestSync(true);
+      void refreshAssignment(active);
     },
     reconnecting: () => {
       if (session !== active) return;
@@ -88,6 +91,8 @@ function startSession(active, url, token, { deviceId, username, password }) {
     command: body => void handleCommand(active, deviceId, body),
   });
   active.client = client;
+  const assignmentTimer = setInterval(() => void refreshAssignment(active), 5000);
+  active.abort.signal.addEventListener("abort", () => clearInterval(assignmentTimer), { once: true });
   get("disconnect").textContent = "Ngắt kết nối";
   setConnection("connecting", "Đang kết nối MQTT");
   try {
@@ -100,11 +105,17 @@ function startSession(active, url, token, { deviceId, username, password }) {
 
 function startPlayback(active, deviceId, token) {
   const { signal } = active.abort;
+  const { assignmentVersion, assigned } = active.assignment;
   active.playbackEvents = new PlaybackEventOutbox(deviceId, token, signal, message => {
     if (session === active) logEvent(message);
-  });
+  }, { assignmentVersion });
   active.playbackEvents.requestSync();
-  active.cache = new ScheduleCache(deviceId);
+  if (!assigned) {
+    get("playback-state").textContent = "Đang chờ gán thiết bị";
+    return;
+  }
+  const resultsKey = assignmentVersion === 0 ? deviceId : `${deviceId}:${assignmentVersion}`;
+  active.cache = new ScheduleCache(deviceId, navigator.storage, navigator.locks, assignmentVersion);
   active.playback = new SchedulePlayback(signal, {
     play: (entry, rendering) => render(active, entry, rendering, "schedule"),
     clear: clearScheduledMedia,
@@ -118,7 +129,7 @@ function startPlayback(active, deviceId, token) {
   });
   active.queue = new PlaybackQueue(deviceId,
     (media, rendering) => active.playback.playManually(() => render(active, media, rendering)),
-    signal, readResults(deviceId), results => storeResults(deviceId, results),
+    signal, readResults(resultsKey), results => storeResults(resultsKey, results),
     async (command, schedule, applying, ack) => {
       await restored;
       applying.throwIfAborted();
@@ -176,6 +187,8 @@ function setConnection(state, text) {
   label.dataset.state = state;
   label.textContent = text;
   const active = state !== "offline";
+  get("mqtt-settings").hidden = active;
+  get("screen-connect-hint").hidden = active;
   for (const input of get("mqtt-form").querySelectorAll("input")) input.disabled = active;
   get("connect").hidden = active;
   get("disconnect").hidden = !active;
@@ -189,10 +202,37 @@ function showConnectionError(message) {
 
 async function handleCommand(active, deviceId, body) {
   const command = parseCommand(body, deviceId);
-  if (!command) return;
+  if (!command || !await refreshAssignment(active)) return;
+  if (!active.assignment.assigned
+      || (command.assignmentVersion ?? 0) !== active.assignment.assignmentVersion) return;
   const ack = await active.queue.accept(command);
   if (session !== active || !ack) return;
   sendAck(active, ack);
+}
+
+function refreshAssignment(active) {
+  if (session !== active || navigator.onLine === false) return Promise.resolve(false);
+  active.assignmentCheck ??= readDeviceAssignment(active.token, active.abort.signal).then(next => {
+    if (session !== active) return false;
+    if (next.assignmentVersion === active.assignment.assignmentVersion && next.assigned === active.assignment.assigned) {
+      return true;
+    }
+    // Dừng phát và bỏ hàng đợi ACK cũ trước khi khôi phục lịch của lần gán mới.
+    closeSession();
+    logEvent(next.assigned ? "Đã cập nhật lần gán thiết bị." : "Đã bỏ gán. Dừng nội dung của lần gán trước.");
+    void connectWithToken(active.token, active.address);
+    return false;
+  }).catch(error => {
+    if (session === active && error.status === 401) {
+      saveConnection();
+      closeSession();
+      showConnectionError(error.message);
+    }
+    return false;
+  }).finally(() => {
+    active.assignmentCheck = undefined;
+  });
+  return active.assignmentCheck;
 }
 
 function sendAck(active, result) {
@@ -555,6 +595,7 @@ function storeResults(deviceId, results) {
 }
 
 if (typeof document !== "undefined") {
+  if (instance) document.title = `AdSync Simulator ${instance}`;
   get("mqtt-form").addEventListener("submit", connectDevice);
   get("disconnect").addEventListener("click", () => {
     saveConnection();
@@ -562,11 +603,25 @@ if (typeof document !== "undefined") {
     closeSession();
     logEvent("Đã ngắt kết nối MQTT.");
   });
-  get("fullscreen").addEventListener("click", () => {
-    get("screen").requestFullscreen().catch(() => logEvent("Trình duyệt không cho mở toàn màn hình."));
+  const screen = get("screen");
+  const fullscreen = get("fullscreen");
+  fullscreen.addEventListener("click", async () => {
+    try {
+      if (document.fullscreenElement === screen) await document.exitFullscreen();
+      else await screen.requestFullscreen();
+    } catch {
+      logEvent("Không chuyển được chế độ toàn màn hình.");
+    }
+  });
+  document.addEventListener("fullscreenchange", () => {
+    fullscreen.setAttribute("aria-pressed", String(document.fullscreenElement === screen));
   });
   window.addEventListener("pagehide", closeSession);
-  window.addEventListener("online", () => session?.playbackEvents?.requestSync(true));
+  window.addEventListener("online", () => {
+    if (!session?.assignment) return;
+    session.playbackEvents?.requestSync(true);
+    void refreshAssignment(session);
+  });
   window.addEventListener("pageshow", (event) => {
     if (event.persisted && !session) restoreConnection();
   });

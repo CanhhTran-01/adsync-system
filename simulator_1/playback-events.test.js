@@ -16,7 +16,7 @@ const startedAt = "2026-12-16T07:00:00.000Z";
 
 test("stores the attempt before upload and retries the same event until the whole batch is confirmed", async t => {
   const fixture = setup(t);
-  const { outbox, dir, batches, notify } = await fixture.start();
+  const { outbox, dir, batches, notify } = await fixture.start("fixture-token", 2);
   fixture.respond(new TypeError("Offline"), confirmed(0, 0), confirmed(0, 1));
   const finish = outbox.start(media);
   await settle();
@@ -35,6 +35,7 @@ test("stores the attempt before upload and retries the same event until the whol
 
   const [sent] = batches[0].events;
   assert.equal(sent.eventId, pending.eventId);
+  assert.equal(sent.assignmentVersion, 2);
   assert.equal(sent.scheduleEntryId, media.entryId);
   assert.equal(sent.campaignId, media.campaignId);
   assert.equal(sent.endedAt, "2026-12-16T07:00:01.000Z");
@@ -191,11 +192,11 @@ function setup(t) {
   const directory = async id => (await openDeviceDirectory(storage, id))
     .getDirectoryHandle("playback-events", { create: true });
   return {
-    async start(token = "fixture-token") {
+    async start(token = "fixture-token", assignmentVersion = 0) {
       const abort = new AbortController();
       t.after(() => abort.abort());
       const outbox = new PlaybackEventOutbox(deviceId, token, abort.signal, message => notify.push(message),
-        { storage, locks });
+        { storage, locks, assignmentVersion });
       outbox.requestSync();
       return { outbox, abort, dir: await directory(deviceId), batches, notify };
     },

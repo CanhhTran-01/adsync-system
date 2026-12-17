@@ -91,6 +91,22 @@ test("keeps the prior schedule when a new download has the wrong checksum or the
   assert.equal((await cache.restore(new AbortController().signal)).commandId, first.commandId);
 });
 
+test("loads only the schedule of the current assignment on the same device", async t => {
+  const { cacheFor, fetches } = cacheFixtures(t);
+  const previous = cacheFor(deviceId);
+  const current = cacheFor(deviceId, 1);
+  const { signal } = new AbortController();
+  const first = publish(20, "2026-12-16T12:00:00Z", [slot(11, 0)]);
+  const next = publish(21, "2026-12-16T12:01:00Z", [slot(12, 10)]);
+
+  assert.equal((await queueFor(previous).accept(first)).status, "SUCCEEDED");
+  assert.equal(await current.restore(signal), null);
+  assert.equal((await queueFor(current).accept(next)).status, "SUCCEEDED");
+  assert.equal((await current.restore(signal)).commandId, next.commandId);
+  assert.equal((await previous.restore(signal)).commandId, first.commandId);
+  assert.equal(fetches(), 1);
+});
+
 test("rejects invalid or expired commands before calling the schedule cache", async t => {
   const { cacheFor, fetches } = cacheFixtures(t);
   const { accept, installations } = queueFor(cacheFor(deviceId));
@@ -157,8 +173,9 @@ function cacheFixtures(t) {
     return new Response(new URL(url).searchParams.get("url"));
   });
   return {
-    cacheFor: id => new ScheduleCache(id, { getDirectory: async () => root },
-      { request: async (_, { signal }, action) => { signal.throwIfAborted(); return action(); } }),
+    cacheFor: (id, assignmentVersion) => new ScheduleCache(id, { getDirectory: async () => root },
+      { request: async (_, { signal }, action) => { signal.throwIfAborted(); return action(); } },
+      assignmentVersion),
     directory: () => root.directories.get("adsync-simulator").directories.get(deviceId),
     fetches: () => fetches,
   };

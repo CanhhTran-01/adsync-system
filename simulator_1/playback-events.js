@@ -16,7 +16,7 @@ export class PlaybackEventOutbox {
   #syncWarning;
 
   constructor(deviceId, token, signal, report, {
-    storage = globalThis.navigator?.storage, locks = globalThis.navigator?.locks,
+    storage = globalThis.navigator?.storage, locks = globalThis.navigator?.locks, assignmentVersion = 0,
   } = {}) {
     this.deviceId = deviceId;
     this.token = token;
@@ -24,6 +24,7 @@ export class PlaybackEventOutbox {
     this.report = report;
     this.storage = storage;
     this.locks = locks;
+    this.assignmentVersion = assignmentVersion;
     signal.addEventListener("abort", () => clearTimeout(this.#timer), { once: true });
   }
 
@@ -33,6 +34,7 @@ export class PlaybackEventOutbox {
       mediaId: media.mediaId,
       campaignId: media.campaignId,
       scheduleEntryId: media.entryId,
+      assignmentVersion: this.assignmentVersion,
       startedAt: new Date(startedAt).toISOString(),
     };
     let finish;

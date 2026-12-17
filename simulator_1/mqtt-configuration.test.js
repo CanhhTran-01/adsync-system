@@ -1,8 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { waitForMqttConfiguration } from "./mqtt-configuration.js";
+import { readDeviceAssignment, waitForMqttConfiguration } from "./mqtt-configuration.js";
 
 const config = { deviceId: "2d7b03dd-048a-4413-9fe1-119fea466674", username: "device", password: "test-password" };
+
+test("reads the current assignment even while the device is unassigned", async t => {
+  const assignment = { assignmentVersion: 1, assigned: false };
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(url, "/api/v1/device/assignment");
+    assert.equal(options.headers.Authorization, "Bearer test-token");
+    assert.equal(options.cache, "no-store");
+    return Response.json(assignment);
+  });
+
+  assert.deepEqual(await readDeviceAssignment("test-token", new AbortController().signal), assignment);
+});
 
 test("waits on 409 and uses the bearer token without caching the response", async (context) => {
   let requests = 0;

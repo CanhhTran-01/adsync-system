@@ -1,7 +1,6 @@
 import { downloadError, fetchMedia, isUuid, PlaybackError, validMedia, verifyChecksum } from "./media.js";
 import { openDeviceDirectory, writeAtomicFile } from "./device-files.js";
 
-const manifestName = "schedule.json";
 const utcTimestamp = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?Z$/;
 
 function utcInstant(value) {
@@ -38,14 +37,17 @@ export function parseSchedule(command) {
 }
 
 export class ScheduleCache {
-  constructor(deviceId, storage = globalThis.navigator?.storage, locks = globalThis.navigator?.locks) {
+  constructor(deviceId, storage = globalThis.navigator?.storage, locks = globalThis.navigator?.locks,
+    assignmentVersion = 0) {
     this.deviceId = deviceId;
     this.storage = storage;
     this.locks = locks;
+    // Tái dùng tệp đã xác minh theo SHA-256, chỉ đọc lịch của lần gán hiện tại.
+    this.manifestName = assignmentVersion === 0 ? "schedule.json" : `schedule-${assignmentVersion}.json`;
   }
 
   async restore(signal) {
-    return this.#withDeviceDirectory(signal, readManifest);
+    return this.#withDeviceDirectory(signal, directory => readManifest(directory, this.manifestName));
   }
 
   async readMedia(entry) {
@@ -56,7 +58,7 @@ export class ScheduleCache {
 
   async apply(command, schedule, signal, ack) {
     return this.#withDeviceDirectory(signal, async directory => {
-      const active = await readManifest(directory);
+      const active = await readManifest(directory, this.manifestName);
       const now = Date.now();
       const receipts = (active?.receipts ?? []).filter(receipt => receipt.expiresAt > now);
       const previous = receipts.find(receipt => receipt.ack.commandId === command.commandId);
@@ -75,7 +77,7 @@ export class ScheduleCache {
         entries: schedule.slots.map(({ downloadUrl, ...entry }) => entry),
         receipts: [...receipts, { expiresAt, ack: ack("SUCCEEDED") }],
       };
-      const manifestFile = await directory.getFileHandle(manifestName, { create: true });
+      const manifestFile = await directory.getFileHandle(this.manifestName, { create: true });
       await writeFile(manifestFile, JSON.stringify(manifest), signal, expiresAt);
       return { manifest, ack: manifest.receipts.at(-1).ack };
     });
@@ -100,7 +102,7 @@ function isOlder(schedule, commandId, active) {
     || (schedule.issuedAt === active.issuedAt && commandId < active.commandId));
 }
 
-async function readManifest(directory) {
+async function readManifest(directory, manifestName) {
   try {
     const file = await (await directory.getFileHandle(manifestName)).getFile();
     return file.size ? JSON.parse(await file.text()) : null;
