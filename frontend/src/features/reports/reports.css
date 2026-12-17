@@ -5,10 +5,11 @@
 .report-device-button.media-button { display: inline-block; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; }
 
 .report-chart-scroll { overflow: auto; padding: 7px 12px 5px; }
+.report-chart-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .report-bars { display: grid; align-items: end; min-width: max-content; gap: 2px; }
 .report-bar {
   display: grid;
-  grid-template-rows: 116px auto;
+  grid-template-rows: clamp(11rem, 32vh, 19rem) auto;
   gap: 5px;
   justify-items: center;
   padding: 9px 2px;
@@ -33,5 +34,3 @@
   background: var(--primary-hover);
 }
 .report-bar[aria-pressed="true"] .report-bar-track > span { background: var(--primary); }
-.report-days { border-top: 1px solid var(--outline); }
-.report-days summary { padding: 10px 14px; color: var(--primary); font-weight: 600; cursor: pointer; }

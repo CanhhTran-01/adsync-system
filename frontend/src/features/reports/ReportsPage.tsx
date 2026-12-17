@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { loadInBatches } from "../../api/loadInBatches";
 import type { WorkspaceAccess } from "../../api/useApiAction";
 import { useApiQuery } from "../../api/useApiQuery";
+import { Dialog } from "../../components/Dialog";
 import { PanelFeedback, PanelSkeleton } from "../../components/PanelFeedback";
 import type { Device } from "../devices/api";
 import { playbackLogErrorMessage, requestPlaybackLogs } from "../playback-logs/api";
@@ -12,6 +13,7 @@ import "./reports.css";
 
 const shortDate = new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit" });
 const fullDate = new Intl.DateTimeFormat("vi-VN", { dateStyle: "full" });
+const tableDate = new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
 const number = new Intl.NumberFormat("vi-VN");
 type DailyTotal = ReportPeriod & { count: number };
 
@@ -56,6 +58,7 @@ export function ReportsPage({ accessToken, onSessionExpired }: WorkspaceAccess) 
 
 function PlaybackReport({ totals }: { totals: DailyTotal[] }) {
   const [selected, setSelected] = useState<string>();
+  const [showData, setShowData] = useState(false);
   const chart = useRef<HTMLDivElement>(null);
   const current = totals.find((day) => day.from === selected) ?? totals.at(-1);
   const total = totals.reduce((sum, day) => sum + day.count, 0);
@@ -73,9 +76,13 @@ function PlaybackReport({ totals }: { totals: DailyTotal[] }) {
     <section className="operations-panel" aria-labelledby="report-chart-heading">
       <header className="operations-panel-header">
         <h2 id="report-chart-heading">Lượt phát theo ngày</h2>
-        {current && <output className="operations-note" aria-live="polite">
-          {fullDate.format(new Date(current.from))} · {number.format(current.count)} lượt
-        </output>}
+        <div className="report-chart-actions">
+          {current && <output className="operations-note" aria-live="polite">
+            {fullDate.format(new Date(current.from))} · {number.format(current.count)} lượt
+          </output>}
+          <button type="button" className="media-button" aria-haspopup="dialog"
+            onClick={() => setShowData(true)}>Xem bảng số liệu</button>
+        </div>
       </header>
       {total === 0 ? <PanelFeedback message="Chưa ghi nhận lượt phát trong khoảng này." />
         : <div ref={chart} className="report-chart-scroll" tabIndex={0} role="region" aria-label="Biểu đồ lượt phát">
@@ -90,18 +97,17 @@ function PlaybackReport({ totals }: { totals: DailyTotal[] }) {
             </button>)}
           </div>
         </div>}
-      <details className="report-days">
-        <summary>Xem bảng số liệu</summary>
-        <div className="operations-table-scroll">
+    </section>
+    {showData && <Dialog title="Lượt phát theo ngày" wide onDismiss={() => setShowData(false)}>
+        <div className="operations-table-scroll report-days" role="region" aria-label="Bảng lượt phát theo ngày" tabIndex={0}>
           <table className="operations-table">
             <thead><tr><th scope="col" aria-sort="ascending">Ngày</th><th scope="col">Lượt phát</th></tr></thead>
             <tbody>{totals.map(({ from, count }) => <tr key={from}>
-              <th scope="row"><time dateTime={from}>{fullDate.format(new Date(from))}</time></th>
+              <th scope="row"><time dateTime={from}>{tableDate.format(new Date(from))}</time></th>
               <td>{number.format(count)}</td>
             </tr>)}</tbody>
           </table>
         </div>
-      </details>
-    </section>
+    </Dialog>}
   </div>;
 }
