@@ -1,15 +1,19 @@
 package com.adsync.content.infrastructure;
 
+import com.adsync.common.error.AppException;
+import com.adsync.common.error.ErrorCode;
 import com.adsync.content.application.Playlists;
 import com.adsync.content.domain.Playlist;
 import com.adsync.content.domain.Playlist.Detail;
 import com.adsync.content.domain.Playlist.Item;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
@@ -17,6 +21,8 @@ import org.springframework.stereotype.Repository;
 @Repository
 @RequiredArgsConstructor
 class PlaylistPersistence implements Playlists {
+  private static final String FOREIGN_KEY_VIOLATION = "23503";
+
   private final JpaPlaylists playlists;
   private final JpaPlaylistItems playlistItems;
 
@@ -52,9 +58,19 @@ class PlaylistPersistence implements Playlists {
   }
 
   @Override
+  public Optional<Playlist> findOwnedForUpdate(UUID id, UUID createdBy) {
+    return playlists.lockOwnedById(id, createdBy).map(PlaylistEntity::toDomain);
+  }
+
+  @Override
   public Optional<Detail> findOwnedDetailForUpdate(UUID id, UUID createdBy) {
     // Khóa bản ghi playlist trước khi đọc các mục để các lần chỉnh sửa nối tiếp nhau.
     return playlists.lockOwnedById(id, createdBy).flatMap(playlist -> findDetail(id));
+  }
+
+  @Override
+  public void updateMetadata(Playlist playlist) {
+    playlists.getReferenceById(playlist.id()).updateMetadata(playlist);
   }
 
   @Override
@@ -76,5 +92,20 @@ class PlaylistPersistence implements Playlists {
       playlistItems.deleteAll(removed.values());
     }
     playlist.setUpdatedAt(detail.playlist().updatedAt());
+  }
+
+  @Override
+  public boolean deleteOwned(UUID id, UUID createdBy) {
+    // PostgreSQL xóa các mục cùng playlist và chặn xóa nếu còn chiến dịch hoặc lượt phát tham
+    // chiếu.
+    try {
+      return playlists.deleteOwned(id, createdBy) == 1;
+    } catch (DataIntegrityViolationException error) {
+      if (error.getMostSpecificCause() instanceof SQLException sql
+          && FOREIGN_KEY_VIOLATION.equals(sql.getSQLState())) {
+        throw new AppException(ErrorCode.PLAYLIST_IN_USE, error);
+      }
+      throw error;
+    }
   }
 }

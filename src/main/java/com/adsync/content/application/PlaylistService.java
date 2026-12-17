@@ -7,11 +7,14 @@ import com.adsync.content.domain.MediaAsset.Status;
 import com.adsync.content.domain.Playlist;
 import com.adsync.content.domain.Playlist.Detail;
 import com.adsync.content.domain.Playlist.Item;
+import com.adsync.content.domain.Playlist.MetadataChanges;
 import com.adsync.content.domain.Playlist.PlaybackItem;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -34,6 +37,36 @@ public class PlaylistService {
     var playlist = new Playlist(UUID.randomUUID(), name.strip(), description, createdBy, now, now);
     playlists.create(playlist);
     return playlist;
+  }
+
+  @Transactional
+  public Playlist updateMetadata(UUID id, MetadataChanges changes, UUID ownerId) {
+    Playlist current =
+        playlists
+            .findOwnedForUpdate(id, ownerId)
+            .orElseThrow(() -> new AppException(ErrorCode.PLAYLIST_NOT_FOUND));
+    // Áp dụng các trường được gửi sau khi khóa playlist để giữ các cập nhật đồng thời.
+    String name = changes.name() == null ? current.name() : changes.name().strip();
+    String description =
+        changes.descriptionProvided() ? changes.description() : current.description();
+    if (name.isBlank() || name.length() > 255) {
+      throw new AppException(ErrorCode.VALIDATION_ERROR);
+    }
+    if (current.name().equals(name) && Objects.equals(current.description(), description)) {
+      return current;
+    }
+    Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+    var updated =
+        new Playlist(id, name, description, current.createdBy(), current.createdAt(), now);
+    playlists.updateMetadata(updated);
+    return updated;
+  }
+
+  @Transactional
+  public void delete(UUID id, UUID ownerId) {
+    if (!playlists.deleteOwned(id, ownerId)) {
+      throw new AppException(ErrorCode.PLAYLIST_NOT_FOUND);
+    }
   }
 
   public Page<Playlist> list(UUID ownerId, Pageable page) {

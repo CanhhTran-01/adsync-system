@@ -19,6 +19,7 @@ import com.adsync.content.domain.MediaFormat.Type;
 import com.adsync.content.domain.Playlist;
 import com.adsync.content.domain.Playlist.Detail;
 import com.adsync.content.domain.Playlist.Item;
+import com.adsync.content.domain.Playlist.MetadataChanges;
 import com.adsync.content.domain.Playlist.PlaybackItem;
 import java.time.Instant;
 import java.util.List;
@@ -50,6 +51,68 @@ class PlaylistServiceTest {
     assertThat(created.createdBy()).isEqualTo(creator);
     assertThat(created.createdAt()).isEqualTo(created.updatedAt());
     verify(playlists).create(created);
+  }
+
+  @Test
+  void updatesOnlySuppliedMetadataAndKeepsTheOwnerAndCreationTime() {
+    var current = new Playlist(playlist.id(), "Demo", "Original", creator, CREATED_AT, CREATED_AT);
+    when(playlists.findOwnedForUpdate(playlist.id(), creator)).thenReturn(Optional.of(current));
+
+    Playlist renamed =
+        service.updateMetadata(
+            playlist.id(), new MetadataChanges(" New name ", null, false), creator);
+    assertThat(renamed.name()).isEqualTo("New name");
+    assertThat(renamed.description()).isEqualTo("Original");
+    assertThat(renamed.createdBy()).isEqualTo(creator);
+    assertThat(renamed.createdAt()).isEqualTo(CREATED_AT);
+    assertThat(renamed.updatedAt()).isAfter(CREATED_AT);
+    verify(playlists).updateMetadata(renamed);
+
+    when(playlists.findOwnedForUpdate(playlist.id(), creator)).thenReturn(Optional.of(renamed));
+    Playlist cleared =
+        service.updateMetadata(playlist.id(), new MetadataChanges(null, null, true), creator);
+    assertThat(cleared.name()).isEqualTo("New name");
+    assertThat(cleared.description()).isNull();
+    verify(playlists).updateMetadata(cleared);
+    verify(playlists, never()).updateItems(any());
+  }
+
+  @Test
+  void rejectsABlankNameAndKeepsTheTimestampOnANoOp() {
+    when(playlists.findOwnedForUpdate(playlist.id(), creator)).thenReturn(Optional.of(playlist));
+    assertThat(
+            service.updateMetadata(
+                playlist.id(), new MetadataChanges(" Demo ", null, false), creator))
+        .isEqualTo(playlist);
+    assertThatThrownBy(
+            () ->
+                service.updateMetadata(
+                    playlist.id(), new MetadataChanges("  ", null, false), creator))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR));
+    verify(playlists, never()).updateMetadata(any());
+  }
+
+  @Test
+  void hidesUnknownAndUnownedPlaylistsOnUpdateAndDelete() {
+    UUID otherUser = UUID.randomUUID();
+    assertThatThrownBy(
+            () ->
+                service.updateMetadata(
+                    playlist.id(), new MetadataChanges("New name", null, false), otherUser))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.PLAYLIST_NOT_FOUND));
+    assertThatThrownBy(() -> service.delete(playlist.id(), otherUser))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.PLAYLIST_NOT_FOUND));
+    verify(playlists, never()).updateMetadata(any());
+
+    when(playlists.deleteOwned(playlist.id(), creator)).thenReturn(true);
+    service.delete(playlist.id(), creator);
+    verify(playlists).deleteOwned(playlist.id(), creator);
   }
 
   @Test

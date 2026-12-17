@@ -68,6 +68,21 @@ class PlaylistController {
     return PlaylistDetail.from(playlists.getOwned(playlistId, user.id()));
   }
 
+  @PatchMapping("/{playlistId}")
+  PlaylistResponse updateMetadata(
+      @PathVariable UUID playlistId,
+      @Valid @RequestBody UpdatePlaylistRequest request,
+      @AuthenticationPrincipal CurrentUser user) {
+    return PlaylistResponse.from(
+        playlists.updateMetadata(playlistId, request.toChanges(), user.id()));
+  }
+
+  @DeleteMapping("/{playlistId}")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  void delete(@PathVariable UUID playlistId, @AuthenticationPrincipal CurrentUser user) {
+    playlists.delete(playlistId, user.id());
+  }
+
   @PostMapping("/{playlistId}/items")
   @ResponseStatus(HttpStatus.CREATED)
   PlaylistItemResponse append(

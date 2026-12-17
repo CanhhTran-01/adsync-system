@@ -42,6 +42,12 @@ class PlaylistEntity {
     updatedAt = playlist.updatedAt();
   }
 
+  void updateMetadata(Playlist playlist) {
+    name = playlist.name();
+    description = playlist.description();
+    updatedAt = playlist.updatedAt();
+  }
+
   Playlist toDomain() {
     return new Playlist(id, name, description, createdBy, createdAt, updatedAt);
   }

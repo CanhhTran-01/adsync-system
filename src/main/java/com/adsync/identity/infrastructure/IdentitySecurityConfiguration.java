@@ -70,10 +70,14 @@ class IdentitySecurityConfiguration {
                         "/api/v1/playlists/{playlistId}/items")
                     .hasRole("USER")
                     .requestMatchers(
-                        HttpMethod.PATCH, "/api/v1/playlists/{playlistId}/items/reorder")
+                        HttpMethod.PATCH,
+                        "/api/v1/playlists/{playlistId}",
+                        "/api/v1/playlists/{playlistId}/items/reorder")
                     .hasRole("USER")
                     .requestMatchers(
-                        HttpMethod.DELETE, "/api/v1/playlists/{playlistId}/items/{itemId}")
+                        HttpMethod.DELETE,
+                        "/api/v1/playlists/{playlistId}",
+                        "/api/v1/playlists/{playlistId}/items/{itemId}")
                     .hasRole("USER")
                     .requestMatchers(HttpMethod.POST, "/api/v1/campaigns")
                     .hasRole("USER")

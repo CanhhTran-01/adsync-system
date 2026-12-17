@@ -33,6 +33,8 @@ public enum ErrorCode {
       "MEDIA_UPLOAD_FAILED", "Media upload failed", HttpStatus.INTERNAL_SERVER_ERROR),
   MEDIA_NOT_READY("MEDIA_NOT_READY", "Media asset is not ready", HttpStatus.CONFLICT),
   PLAYLIST_NOT_FOUND("PLAYLIST_NOT_FOUND", "Playlist was not found", HttpStatus.NOT_FOUND),
+  PLAYLIST_IN_USE(
+      "PLAYLIST_IN_USE", "Playlist is referenced by a campaign or schedule", HttpStatus.CONFLICT),
   PLAYLIST_ITEM_NOT_FOUND(
       "PLAYLIST_ITEM_NOT_FOUND", "Item was not found in the playlist", HttpStatus.NOT_FOUND),
   INVALID_PLAYLIST_ORDER(

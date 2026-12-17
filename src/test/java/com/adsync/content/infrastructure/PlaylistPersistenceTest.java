@@ -1,22 +1,28 @@
 package com.adsync.content.infrastructure;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.assertArg;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.adsync.common.error.AppException;
+import com.adsync.common.error.ErrorCode;
 import com.adsync.content.domain.MediaFormat.Type;
 import com.adsync.content.domain.Playlist;
 import com.adsync.content.domain.Playlist.Detail;
 import com.adsync.content.domain.Playlist.Item;
 import com.adsync.content.infrastructure.JpaPlaylists.DetailRow;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
 
 class PlaylistPersistenceTest {
   private static final Instant CREATED_AT = Instant.parse("2026-12-13T12:00:00Z");
@@ -63,6 +69,47 @@ class PlaylistPersistenceTest {
     var calls = inOrder(playlists);
     calls.verify(playlists).lockOwnedById(playlist.id(), playlist.createdBy());
     calls.verify(playlists).findDetailRows(playlist.id());
+  }
+
+  @Test
+  void savesMetadataOnTheLockedPlaylistWithoutTouchingItsItems() {
+    when(playlists.lockOwnedById(playlist.id(), playlist.createdBy()))
+        .thenReturn(Optional.of(entity));
+    when(playlists.getReferenceById(playlist.id())).thenReturn(entity);
+    var updated =
+        new Playlist(
+            playlist.id(),
+            "Updated",
+            "Description",
+            playlist.createdBy(),
+            playlist.createdAt(),
+            CREATED_AT.plusSeconds(1));
+
+    assertThat(persistence.findOwnedForUpdate(playlist.id(), playlist.createdBy()))
+        .contains(playlist);
+    persistence.updateMetadata(updated);
+
+    assertThat(entity.toDomain()).isEqualTo(updated);
+    verifyNoInteractions(playlistItems);
+  }
+
+  @Test
+  void reportsAReferenceConflictOnlyForAForeignKeyViolation() {
+    var reference =
+        new DataIntegrityViolationException("foreign key", new SQLException("referenced", "23503"));
+    var other =
+        new DataIntegrityViolationException("check", new SQLException("check violation", "23514"));
+    when(playlists.deleteOwned(playlist.id(), playlist.createdBy()))
+        .thenThrow(reference)
+        .thenThrow(other);
+
+    assertThatThrownBy(() -> persistence.deleteOwned(playlist.id(), playlist.createdBy()))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.PLAYLIST_IN_USE));
+    assertThatThrownBy(() -> persistence.deleteOwned(playlist.id(), playlist.createdBy()))
+        .isSameAs(other);
+    verifyNoInteractions(playlistItems);
   }
 
   @Test

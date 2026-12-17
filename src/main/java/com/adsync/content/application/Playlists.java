@@ -16,7 +16,13 @@ public interface Playlists {
 
   Optional<Detail> findDetail(UUID id);
 
+  Optional<Playlist> findOwnedForUpdate(UUID id, UUID createdBy);
+
   Optional<Detail> findOwnedDetailForUpdate(UUID id, UUID createdBy);
 
+  void updateMetadata(Playlist playlist);
+
   void updateItems(Detail detail);
+
+  boolean deleteOwned(UUID id, UUID createdBy);
 }

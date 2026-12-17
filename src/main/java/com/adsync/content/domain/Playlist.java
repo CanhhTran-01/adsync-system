@@ -13,6 +13,8 @@ public record Playlist(
     UUID createdBy,
     Instant createdAt,
     Instant updatedAt) {
+  public record MetadataChanges(String name, String description, boolean descriptionProvided) {}
+
   public record Item(
       UUID id, UUID mediaId, String originalName, Type mediaType, int position, Instant createdAt) {
     public static Item fromMedia(UUID id, MediaAsset media, int position, Instant createdAt) {

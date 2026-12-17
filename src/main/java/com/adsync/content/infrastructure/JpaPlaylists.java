@@ -9,6 +9,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -34,6 +35,10 @@ interface JpaPlaylists extends JpaRepository<PlaylistEntity, UUID> {
       where playlist.id = :id and playlist.createdBy = :createdBy
       """)
   Optional<PlaylistEntity> lockOwnedById(@Param("id") UUID id, @Param("createdBy") UUID createdBy);
+
+  @Modifying
+  @Query("delete from PlaylistEntity p where p.id = :id and p.createdBy = :createdBy")
+  int deleteOwned(@Param("id") UUID id, @Param("createdBy") UUID createdBy);
 
   record DetailRow(
       PlaylistEntity playlist, PlaylistItemEntity item, String originalName, Type mediaType) {}
