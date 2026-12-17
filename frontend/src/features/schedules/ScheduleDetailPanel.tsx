@@ -8,6 +8,7 @@ import { approveSchedule, publishSchedule, requestSchedule, scheduleError, sched
 import type { SchedulePublication, ScheduleVersion, UnassignedPlayback } from "./api";
 import { ScheduleDelivery } from "./ScheduleDelivery";
 import { ScheduleEntries, ScheduleTime } from "./ScheduleEntries";
+import { assessSchedule } from "./scheduleAssessment";
 
 const scheduleTones: Record<ScheduleVersion["status"], string> = {
   DRAFT: "pending", APPROVED: "ok", PUBLISHED: "ok", SUPERSEDED: "neutral",
@@ -61,6 +62,7 @@ export function ScheduleDetailPanel({ id, unassigned, onUpdated, ...access }: Ac
   </section>;
   const canAct = state.status === "ready" && !action.busy;
   const devices = new Set(schedule.entries.map((entry) => entry.deviceId)).size;
+  const assessment = assessSchedule(schedule.solverScore, schedule.entries.length);
 
   return <section className="schedule-detail" aria-labelledby="schedule-detail-heading">
     <div className="operations-panel">
@@ -82,7 +84,17 @@ export function ScheduleDetailPanel({ id, unassigned, onUpdated, ...access }: Ac
         </div>
       </header>
       <dl className="schedule-metadata">
-        <div><dt>Điểm Timefold</dt><dd><code>{schedule.solverScore ?? "—"}</code></dd></div>
+        <div>
+          <dt>Đánh giá lịch</dt>
+          <dd>
+            {assessment.label}
+            {assessment.note && <span className="schedule-assessment-note">{assessment.note}</span>}
+            {schedule.solverScore && <details className="schedule-score-details">
+              <summary>Chi tiết điểm</summary>
+              <code>{schedule.solverScore}</code>
+            </details>}
+          </dd>
+        </div>
         <div><dt>Lượt đã xếp lịch</dt><dd>{number.format(schedule.entries.length)}</dd></div>
         <div><dt>Thiết bị có lịch</dt><dd>{number.format(devices)}</dd></div>
         <div><dt>Ngày tạo</dt><dd><ScheduleTime value={schedule.createdAt} /></dd></div>

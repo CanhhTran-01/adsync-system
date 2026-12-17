@@ -35,6 +35,10 @@
 .schedule-metadata dt { color: var(--text-muted); font-size: 0.75rem; }
 .schedule-metadata dd { margin: 3px 0 0; font-weight: 600; overflow-wrap: anywhere; }
 .schedule-metadata code { font-family: var(--font-mono); }
+.schedule-assessment-note, .schedule-score-details { margin-top: 4px; font-size: 0.75rem; font-weight: 400; }
+.schedule-assessment-note { display: block; color: var(--text-muted); }
+.schedule-score-details summary { color: var(--primary); cursor: pointer; }
+.schedule-score-details code { display: block; margin-top: 4px; }
 .schedule-entry-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 14px; }
 .schedule-device-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.8125rem; }
 .schedule-device-filter select {
