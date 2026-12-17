@@ -27,7 +27,7 @@ class DeviceOperationsServiceTest {
     var counts = new DeviceCounts(3, 1, 2);
     when(metrics.countDevices(user.id(), NOW.minusSeconds(75))).thenReturn(counts);
 
-    assertThat(reports.summarizeStatus(user, NOW)).isEqualTo(counts);
+    assertThat(reports.summarizeStatus(user, NOW).counts()).isEqualTo(counts);
     reports.summarizeScheduleAcks(user, FROM, NOW);
     reports.summarizePlayback(user, FROM, NOW);
 

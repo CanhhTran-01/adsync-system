@@ -28,8 +28,11 @@ class ChatOperationsSummaryCommentary implements OperationsSummaryCommentary {
             Chỉ dùng dữ liệu được cung cấp. Không suy đoán nguyên nhân, danh tính hoặc số liệu khác.
             Nói rõ khi chưa có thiết bị, chưa có lệnh gửi lịch hoặc chưa ghi nhận lượt phát.
             Số liệu thiết bị là trạng thái hiện tại; số liệu ACK và lượt phát bao phủ 24 giờ gần nhất.
-            ACK xác nhận thiết bị đã nhận lịch, không chứng minh lịch đã phát.
+            Các trường trong acknowledgements đếm lệnh gửi lịch. acknowledged là số lệnh đã ACK,
+            không phải số thiết bị. ACK xác nhận đã nhận lịch, không chứng minh lịch đã phát.
             Chỉ completed là số lượt hoàn tất. Thiếu nhật ký không chứng minh thiết bị không phát.
+            Nếu completed bằng recorded, chỉ kết luận rằng mọi lượt đã ghi nhận đều hoàn tất.
+            Số liệu không chứa thời lượng phát, thời điểm cụ thể hoặc thông tin về nhật ký chi tiết.
             Ghi chú là yêu cầu về trọng tâm, không thay đổi phạm vi hay số liệu.
             """)
         .user(

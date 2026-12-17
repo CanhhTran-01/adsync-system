@@ -18,13 +18,16 @@ import com.adsync.common.error.AppException;
 import com.adsync.common.error.ErrorCode;
 import com.adsync.device.application.DeviceOperationsService;
 import com.adsync.device.application.DeviceOperationsService.DeviceCounts;
+import com.adsync.device.application.DeviceOperationsService.DeviceStatus;
 import com.adsync.device.application.DeviceOperationsService.PlaybackCounts;
 import com.adsync.device.application.DeviceOperationsService.ScheduleAckCounts;
+import com.adsync.device.application.DeviceOperationsService.Snapshot;
 import com.adsync.identity.application.CurrentUser;
 import com.adsync.identity.domain.UserAccount.Role;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,6 +42,8 @@ class AiOperationsSummaryServiceTest {
           new DeviceCounts(2, 1, 1),
           new ScheduleAckCounts(2, 1, 0, 1, 0),
           new PlaybackCounts(4, 3, 2));
+  private static final List<DeviceStatus> DEVICES =
+      List.of(new DeviceStatus(UUID.randomUUID(), "Màn hình", "SCREEN", true, NOW));
   private final CurrentUser owner =
       new CurrentUser(UUID.randomUUID(), "user@example.test", "User", Role.USER);
   private final DeviceOperationsService devices = mock(DeviceOperationsService.class);
@@ -49,10 +54,11 @@ class AiOperationsSummaryServiceTest {
 
   @BeforeEach
   void arrangeEvidence() {
-    when(devices.summarizeStatus(owner, NOW)).thenReturn(FACTS.devices());
+    when(devices.summarizeStatus(owner, NOW)).thenReturn(new Snapshot<>(FACTS.devices(), DEVICES));
     when(devices.summarizeScheduleAcks(owner, WINDOW.from(), NOW))
-        .thenReturn(FACTS.acknowledgements());
-    when(devices.summarizePlayback(owner, WINDOW.from(), NOW)).thenReturn(FACTS.playback());
+        .thenReturn(new Snapshot<>(FACTS.acknowledgements(), List.of()));
+    when(devices.summarizePlayback(owner, WINDOW.from(), NOW))
+        .thenReturn(new Snapshot<>(FACTS.playback(), List.of()));
     when(commentary.explain(any(), any(), any())).thenReturn(Flux.just("Đã có", " số liệu."));
   }
 
@@ -67,22 +73,24 @@ class AiOperationsSummaryServiceTest {
             new Update.Period(WINDOW),
             new Update.Progress(Step.DEVICES, "started"),
             new Update.Progress(Step.DEVICES, "completed"),
-            new Update.Metrics(Step.DEVICES, FACTS.devices()),
+            new Update.Metrics(Step.DEVICES, FACTS.devices(), DEVICES),
             new Update.Token(Step.DEVICES, "Đã có"),
             new Update.Token(Step.DEVICES, " số liệu."),
             new Update.Progress(Step.ACKNOWLEDGEMENTS, "started"),
-            new Update.Metrics(Step.ACKNOWLEDGEMENTS, FACTS.acknowledgements()),
+            new Update.Metrics(Step.ACKNOWLEDGEMENTS, FACTS.acknowledgements(), List.of()),
             new Update.Progress(Step.PLAYBACK, "started"),
-            new Update.Metrics(Step.PLAYBACK, FACTS.playback()),
+            new Update.Metrics(Step.PLAYBACK, FACTS.playback(), List.of()),
             new Update.Progress(Step.SUMMARY, "started"),
             new Update.Token(Step.SUMMARY, "Đã có"),
             new Update.Saving());
     verify(commentary).explain(Step.SUMMARY, FACTS, "Kiểm tra ACK");
+    verify(commentary).explain(Step.DEVICES, FACTS.devices(), "Kiểm tra ACK");
     var saved = ArgumentCaptor.forClass(OperationsSummary.class);
     verify(sessions).save(eq(owner), saved.capture());
     assertThat(received).last().isEqualTo(new Update.Saved(saved.getValue().id()));
     assertThat(saved.getValue().window()).isEqualTo(WINDOW);
     assertThat(saved.getValue().report().facts()).isEqualTo(FACTS);
+    assertThat(saved.getValue().report().details().devices()).isEqualTo(DEVICES);
     assertThat(saved.getValue().report().explanations()).hasSize(4).containsValue("Đã có số liệu.");
   }
 
@@ -100,7 +108,7 @@ class AiOperationsSummaryServiceTest {
         .isInstanceOfSatisfying(
             AppException.class,
             error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.AI_INVALID_RESPONSE));
-    assertThat(updates).contains(new Update.Metrics(Step.DEVICES, FACTS.devices()));
+    assertThat(updates).contains(new Update.Metrics(Step.DEVICES, FACTS.devices(), DEVICES));
     verifyNoInteractions(sessions);
   }
 

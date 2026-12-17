@@ -22,6 +22,7 @@ import com.adsync.identity.application.CurrentUser;
 import com.adsync.identity.domain.UserAccount.Role;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -46,7 +47,7 @@ class AiOperationsSummaryControllerTest {
             Flux.just(
                 new Update.Period(new Window(FROM, TO)),
                 new Update.Progress(Step.DEVICES, "completed"),
-                new Update.Metrics(Step.DEVICES, new DeviceCounts(2, 1, 1)),
+                new Update.Metrics(Step.DEVICES, new DeviceCounts(2, 1, 1), List.of()),
                 new Update.Token(Step.DEVICES, "Một thiết bị trực tuyến."),
                 new Update.Saving(),
                 new Update.Saved(id)));
@@ -77,6 +78,7 @@ class AiOperationsSummaryControllerTest {
             "DEVICES",
             "event:metrics",
             "\"online\":1",
+            "\"details\":[]",
             "event:token",
             "Một thiết bị trực tuyến.",
             "event:saving",
