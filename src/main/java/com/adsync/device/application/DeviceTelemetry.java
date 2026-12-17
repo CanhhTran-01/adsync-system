@@ -32,8 +32,12 @@ public class DeviceTelemetry {
 
   public Device.Status status(Device device, Instant now) {
     Instant lastSeen = device.lastSeenAt();
-    return lastSeen != null && lastSeen.plus(heartbeatTimeout).isAfter(now)
+    return lastSeen != null && lastSeen.isAfter(onlineAfter(now))
         ? Device.Status.ONLINE
         : Device.Status.OFFLINE;
+  }
+
+  Instant onlineAfter(Instant now) {
+    return now.minus(heartbeatTimeout);
   }
 }

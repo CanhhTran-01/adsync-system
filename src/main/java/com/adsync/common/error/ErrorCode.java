@@ -89,7 +89,21 @@ public enum ErrorCode {
   AI_PREVIEW_FAILED(
       "AI_PREVIEW_FAILED", "AI scheduling preview failed", HttpStatus.INTERNAL_SERVER_ERROR),
   AI_EXPLANATION_FAILED(
-      "AI_EXPLANATION_FAILED", "AI schedule explanation failed", HttpStatus.INTERNAL_SERVER_ERROR);
+      "AI_EXPLANATION_FAILED", "AI schedule explanation failed", HttpStatus.INTERNAL_SERVER_ERROR),
+  AI_OPERATIONS_FAILED(
+      "AI_OPERATIONS_FAILED", "AI operations summary failed", HttpStatus.INTERNAL_SERVER_ERROR),
+  AI_OPERATIONS_SESSION_NOT_FOUND(
+      "AI_OPERATIONS_SESSION_NOT_FOUND",
+      "Operations summary session was not found",
+      HttpStatus.NOT_FOUND),
+  AI_RECONCILIATION_FAILED(
+      "AI_RECONCILIATION_FAILED",
+      "Campaign reconciliation failed",
+      HttpStatus.INTERNAL_SERVER_ERROR),
+  AI_RECONCILIATION_SESSION_NOT_FOUND(
+      "AI_RECONCILIATION_SESSION_NOT_FOUND",
+      "Campaign reconciliation session was not found",
+      HttpStatus.NOT_FOUND);
 
   private final String code;
   private final String message;

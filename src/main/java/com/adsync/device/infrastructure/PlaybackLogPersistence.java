@@ -1,5 +1,6 @@
 package com.adsync.device.infrastructure;
 
+import com.adsync.device.application.PlaybackLogQueryService.CompletedByDevice;
 import com.adsync.device.application.PlaybackLogs;
 import com.adsync.device.domain.PlaybackEvent;
 import com.adsync.device.domain.PlaybackEvent.Filter;
@@ -12,6 +13,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -62,6 +64,41 @@ class PlaybackLogPersistence implements PlaybackLogs {
   @Override
   public Page<Log> findForOperator(UUID operatorId, Filter filter, Pageable page) {
     return find(filter, page, Objects.requireNonNull(operatorId));
+  }
+
+  @Override
+  public List<CompletedByDevice> countCompletedForCampaign(
+      UUID operatorId,
+      UUID campaignId,
+      Instant from,
+      Instant to,
+      Instant goalFrom,
+      Instant goalTo) {
+    return jdbc.sql(
+            """
+        select l.device_id, d.name,
+               count(*) filter (where l.started_at >= :fromAt and l.started_at < :toAt) as in_period,
+               count(*) filter (where l.started_at >= :goalFrom and l.started_at < :goalTo) as toward_target
+        from playback_logs l join devices d on d.id = l.device_id
+        where d.operator_user_id = :operatorId and l.campaign_id = :campaignId and l.result = 'COMPLETED'
+          and ((l.started_at >= :fromAt and l.started_at < :toAt)
+            or (l.started_at >= :goalFrom and l.started_at < :goalTo))
+        group by l.device_id, d.name
+        """)
+        .param("operatorId", operatorId)
+        .param("campaignId", campaignId)
+        .param("fromAt", timestampBound(from))
+        .param("toAt", timestampBound(to))
+        .param("goalFrom", timestampBound(goalFrom))
+        .param("goalTo", timestampBound(goalTo))
+        .query(
+            (rs, row) ->
+                new CompletedByDevice(
+                    rs.getObject("device_id", UUID.class),
+                    rs.getString("name"),
+                    rs.getLong("in_period"),
+                    rs.getLong("toward_target")))
+        .list();
   }
 
   private Page<Log> find(Filter filter, Pageable page, UUID operatorId) {
