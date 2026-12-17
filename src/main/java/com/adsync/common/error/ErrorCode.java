@@ -90,6 +90,14 @@ public enum ErrorCode {
       "AI_PREVIEW_FAILED", "AI scheduling preview failed", HttpStatus.INTERNAL_SERVER_ERROR),
   AI_EXPLANATION_FAILED(
       "AI_EXPLANATION_FAILED", "AI schedule explanation failed", HttpStatus.INTERNAL_SERVER_ERROR),
+  AI_SCHEDULING_SESSION_NOT_FOUND(
+      "AI_SCHEDULING_SESSION_NOT_FOUND",
+      "AI scheduling session was not found",
+      HttpStatus.NOT_FOUND),
+  AI_SCHEDULING_ALREADY_CONFIRMED(
+      "AI_SCHEDULING_ALREADY_CONFIRMED",
+      "AI scheduling session already has a confirmed draft",
+      HttpStatus.CONFLICT),
   AI_OPERATIONS_FAILED(
       "AI_OPERATIONS_FAILED", "AI operations summary failed", HttpStatus.INTERNAL_SERVER_ERROR),
   AI_OPERATIONS_SESSION_NOT_FOUND(

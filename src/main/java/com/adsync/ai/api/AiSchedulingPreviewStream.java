@@ -3,14 +3,16 @@ package com.adsync.ai.api;
 import static com.adsync.ai.api.AiServerEvents.error;
 import static com.adsync.ai.api.AiServerEvents.event;
 
+import com.adsync.ai.application.AiSchedulingHistory;
 import com.adsync.ai.application.AiSchedulingPreviewService;
 import com.adsync.ai.application.AiSchedulingPreviewService.Preview;
+import com.adsync.ai.application.AiSchedulingSession.Analysis;
 import com.adsync.ai.application.SchedulePreviewCommentary;
 import com.adsync.common.error.AppException;
 import com.adsync.common.error.ErrorCode;
 import com.adsync.identity.application.CurrentUser;
 import java.time.ZonedDateTime;
-import java.util.Map;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.codec.ServerSentEvent;
@@ -25,6 +27,7 @@ import reactor.core.scheduler.Schedulers;
 class AiSchedulingPreviewStream {
   private final AiSchedulingPreviewService previews;
   private final SchedulePreviewCommentary commentary;
+  private final AiSchedulingHistory history;
 
   Flux<ServerSentEvent<Object>> open(CurrentUser user, String text, ZonedDateTime referenceTime) {
     // Tách việc gọi model đồng bộ khỏi luồng ghi SSE để gửi tiến độ ngay.
@@ -32,23 +35,40 @@ class AiSchedulingPreviewStream {
             Mono.just(step("campaigns", "started")),
             Mono.fromCallable(() -> previews.preview(user, text, referenceTime))
                 .subscribeOn(Schedulers.boundedElastic())
-                .flatMapMany(this::previewEvents))
+                .flatMapMany(preview -> previewEvents(user, text, referenceTime, preview)))
         .onErrorResume(error -> Mono.just(failed(error)));
   }
 
-  private Flux<ServerSentEvent<Object>> previewEvents(Preview preview) {
-    // Trả dữ liệu xác nhận ngay khi có, trong khi lời giải thích tiếp tục được stream.
+  private Flux<ServerSentEvent<Object>> previewEvents(
+      CurrentUser user, String request, ZonedDateTime referenceTime, Preview preview) {
+    var campaigns = new StringBuilder();
+    var window = new StringBuilder();
+    // Gửi hết lời bình của bước hiện tại trước khi chuyển sang bước kế tiếp.
     return Flux.concat(
-        Flux.just(
-            step("campaigns", "completed"),
-            step("window", "started"),
-            step("window", "completed"),
-            event("preview", AiSchedulingPreviewResponse.from(preview))),
-        Flux.defer(() -> commentary.explainCampaigns(preview))
-            .map(text -> event("token", new Token("campaigns", text))),
-        Flux.defer(() -> commentary.explainWindow(preview))
-            .map(text -> event("token", new Token("window", text))),
-        Mono.just(event("done", Map.of())));
+        Mono.just(step("campaigns", "completed")),
+        Mono.just(event("preview", AiSchedulingPreviewResponse.from(preview))),
+        tokens("campaigns", Flux.defer(() -> commentary.explainCampaigns(preview)), campaigns),
+        Flux.just(step("window", "started"), step("window", "completed")),
+        tokens("window", Flux.defer(() -> commentary.explainWindow(preview)), window),
+        Mono.fromCallable(
+                () ->
+                    history.saveAnalysis(
+                        user,
+                        referenceTime.toInstant(),
+                        new Analysis(request, preview, campaigns.toString(), window.toString())))
+            .subscribeOn(Schedulers.boundedElastic())
+            .map(id -> event("done", new Saved(id))));
+  }
+
+  private static Flux<ServerSentEvent<Object>> tokens(
+      String step, Flux<String> text, StringBuilder explanation) {
+    return text.skipWhile(String::isBlank)
+        .switchIfEmpty(Flux.error(new AppException(ErrorCode.AI_INVALID_RESPONSE)))
+        .map(
+            token -> {
+              explanation.append(token);
+              return event("token", new Token(step, token));
+            });
   }
 
   private static ServerSentEvent<Object> failed(Throwable error) {
@@ -66,4 +86,6 @@ class AiSchedulingPreviewStream {
   record Step(String step, String status) {}
 
   record Token(String step, String text) {}
+
+  record Saved(UUID id) {}
 }

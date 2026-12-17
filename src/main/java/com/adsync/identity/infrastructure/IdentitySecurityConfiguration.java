@@ -87,7 +87,8 @@ class IdentitySecurityConfiguration {
                     .hasAnyRole("ADMIN", "USER")
                     .requestMatchers(HttpMethod.DELETE, "/api/v1/ai/operations/sessions/{id}")
                     .hasAnyRole("ADMIN", "USER")
-                    .requestMatchers("/api/v1/ai/reconciliation/**")
+                    .requestMatchers(
+                        "/api/v1/ai/reconciliation/**", "/api/v1/ai/scheduling/sessions/**")
                     .hasRole("USER")
                     .requestMatchers(
                         HttpMethod.POST,

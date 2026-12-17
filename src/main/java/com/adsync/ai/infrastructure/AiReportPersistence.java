@@ -22,7 +22,8 @@ class AiReportPersistence {
 
   enum Type {
     OPERATIONS_SUMMARY,
-    CAMPAIGN_RECONCILIATION
+    CAMPAIGN_RECONCILIATION,
+    SCHEDULING
   }
 
   record Header(UUID id, Instant from, Instant to, String title) {}
@@ -62,19 +63,40 @@ class AiReportPersistence {
   }
 
   <T> Optional<Saved<T>> find(CurrentUser owner, Type type, UUID id, Class<T> reportClass) {
-    return scoped(
-            """
+    return find(owner, type, id, reportClass, false);
+  }
+
+  <T> Optional<Saved<T>> lock(CurrentUser owner, Type type, UUID id, Class<T> reportClass) {
+    return find(owner, type, id, reportClass, true);
+  }
+
+  private <T> Optional<Saved<T>> find(
+      CurrentUser owner, Type type, UUID id, Class<T> reportClass, boolean lock) {
+    String sql =
+        """
         select id, title, period_start_at, period_end_at, report
         from ai_conversations
         where id = :id and user_id = :ownerId and owner_role = :ownerRole and report_type = :type
-        """,
-            owner,
-            type)
+        """;
+    return scoped(sql + (lock ? " for update" : ""), owner, type)
         .param("id", id)
         .query(
             (rs, row) ->
                 new Saved<>(header(rs), json.readValue(rs.getString("report"), reportClass)))
         .optional();
+  }
+
+  void update(CurrentUser owner, Type type, UUID id, Object report) {
+    scoped(
+            """
+        update ai_conversations set report = cast(:report as jsonb)
+        where id = :id and user_id = :ownerId and owner_role = :ownerRole and report_type = :type
+        """,
+            owner,
+            type)
+        .param("id", id)
+        .param("report", json.writeValueAsString(report))
+        .update();
   }
 
   boolean delete(CurrentUser owner, Type type, UUID id) {

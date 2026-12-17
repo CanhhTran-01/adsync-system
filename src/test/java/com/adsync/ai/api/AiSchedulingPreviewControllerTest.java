@@ -13,8 +13,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.adsync.ai.application.AiSchedulingHistory;
 import com.adsync.ai.application.AiSchedulingPreviewService;
 import com.adsync.ai.application.AiSchedulingPreviewService.Preview;
+import com.adsync.ai.application.AiSchedulingSession.Analysis;
 import com.adsync.ai.application.SchedulePreviewCommentary;
 import com.adsync.campaign.domain.Campaign.NameMatch;
 import com.adsync.campaign.domain.Campaign.NameMatch.Candidate;
@@ -54,10 +56,11 @@ class AiSchedulingPreviewControllerTest {
       new CurrentUser(UUID.randomUUID(), "advertiser@example.test", "Advertiser", Role.USER);
   private final AiSchedulingPreviewService previews = mock(AiSchedulingPreviewService.class);
   private final SchedulePreviewCommentary commentary = mock(SchedulePreviewCommentary.class);
+  private final AiSchedulingHistory history = mock(AiSchedulingHistory.class);
   private final MockMvc mvc =
       MockMvcBuilders.standaloneSetup(
               new AiSchedulingPreviewController(
-                  new AiSchedulingPreviewStream(previews, commentary)))
+                  new AiSchedulingPreviewStream(previews, commentary, history)))
           .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
           .build();
 
@@ -88,15 +91,21 @@ class AiSchedulingPreviewControllerTest {
     when(previews.preview(eq(user), eq(TEXT), any(ZonedDateTime.class))).thenReturn(preview);
     when(commentary.explainCampaigns(preview)).thenReturn(Flux.just("Hai ", "chiến dịch."));
     when(commentary.explainWindow(preview)).thenReturn(Flux.just("Cần giờ kết thúc."));
+    var sessionId = UUID.randomUUID();
+    when(history.saveAnalysis(eq(user), any(Instant.class), any(Analysis.class)))
+        .thenReturn(sessionId);
     var before = Instant.now();
 
     var body = streamResponse();
-    assertThat(body)
-        .containsSubsequence(
+    assertThat(body.lines().filter(line -> line.startsWith("event:")))
+        .containsExactly(
+            "event:step",
             "event:step",
             "event:preview",
             "event:token",
             "event:token",
+            "event:step",
+            "event:step",
             "event:token",
             "event:done");
     var data = new JsonMapper().readTree(eventData(body, "preview"));
@@ -109,11 +118,18 @@ class AiSchedulingPreviewControllerTest {
     assertThat(data.at("/campaigns/1/status").asText()).isEqualTo("NOT_FOUND");
     assertThat(new JsonMapper().readTree(eventData(body, "token")).path("text").asText())
         .isEqualTo("Hai ");
+    assertThat(new JsonMapper().readTree(eventData(body, "done")).path("id").asText())
+        .isEqualTo(sessionId.toString());
 
     var time = ArgumentCaptor.forClass(ZonedDateTime.class);
     verify(previews).preview(eq(user), eq(TEXT), time.capture());
     assertThat(time.getValue().getZone()).isEqualTo(ZoneId.of(TIME_ZONE));
     assertThat(time.getValue().toInstant()).isBetween(before, Instant.now());
+    verify(history)
+        .saveAnalysis(
+            user,
+            time.getValue().toInstant(),
+            new Analysis(TEXT, preview, "Hai chiến dịch.", "Cần giờ kết thúc."));
   }
 
   @Test
@@ -128,6 +144,7 @@ class AiSchedulingPreviewControllerTest {
     assertThat(data.path("code").asText()).isEqualTo("AI_PROVIDER_UNAVAILABLE");
     assertThat(data.path("status").asInt()).isEqualTo(503);
     verifyNoInteractions(commentary);
+    verifyNoInteractions(history);
   }
 
   private String streamResponse() throws Exception {
