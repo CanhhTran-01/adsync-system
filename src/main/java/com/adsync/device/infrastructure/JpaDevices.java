@@ -88,6 +88,17 @@ interface JpaDevices extends JpaRepository<DeviceEntity, UUID> {
       nativeQuery = true)
   int insertCatalogDevice(UUID id, String code, String name, Instant now);
 
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      value =
+          """
+      update devices
+      set device_code = :code, name = :name, updated_at = :now
+      where id = :deviceId
+      """,
+      nativeQuery = true)
+  void updateCatalogMetadata(UUID deviceId, String code, String name, Instant now);
+
   @Modifying
   @Query(
       value =

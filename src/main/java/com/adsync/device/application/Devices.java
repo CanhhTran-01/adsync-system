@@ -12,6 +12,8 @@ import org.springframework.data.domain.Pageable;
 public interface Devices {
   boolean addCatalogDevice(Device device);
 
+  void updateCatalogMetadata(UUID deviceId, String code, String name, Instant now);
+
   boolean saveApiTokenHash(UUID deviceId, byte[] tokenHash, Instant now);
 
   Optional<UUID> findDeviceIdByApiTokenHash(byte[] tokenHash);

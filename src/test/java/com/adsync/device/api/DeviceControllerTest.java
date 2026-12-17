@@ -1,6 +1,7 @@
 package com.adsync.device.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -13,6 +14,7 @@ import com.adsync.device.application.DevicePlayback;
 import com.adsync.device.application.DeviceService;
 import com.adsync.device.application.DeviceTelemetry;
 import com.adsync.device.domain.Device;
+import com.adsync.device.domain.Device.CatalogMetadataChanges;
 import com.adsync.device.domain.Device.Command;
 import com.adsync.device.domain.Device.CommandStatus;
 import com.adsync.device.domain.Device.MqttProvisioning;
@@ -20,6 +22,7 @@ import com.adsync.device.domain.Device.MqttProvisioningStatus;
 import com.adsync.device.domain.Device.PublishSchedule;
 import com.adsync.identity.application.CurrentUser;
 import com.adsync.identity.domain.UserAccount.Role;
+import jakarta.validation.Validation;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -28,6 +31,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.http.HttpStatus;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 class DeviceControllerTest {
@@ -40,6 +44,42 @@ class DeviceControllerTest {
   private final CurrentUser user =
       new CurrentUser(UUID.randomUUID(), "user@example.test", "User", Role.USER);
   private final JsonMapper json = new JsonMapper();
+
+  @Test
+  void passesPartialMetadataAndReturnsTheUpdatedDevice() {
+    Device device = deviceWithProvisioningStatus(MqttProvisioningStatus.PROVISIONED);
+    var request = json.readValue("{\"deviceCode\":\"ENTRY-01\"}", UpdateCatalogDeviceRequest.class);
+    var changes = new CatalogMetadataChanges("ENTRY-01", null);
+    when(devices.updateCatalogMetadata(admin, device.id(), changes))
+        .thenReturn(device.withCatalogMetadata("entry-01", device.name()));
+
+    var response = controller.updateCatalogMetadata(admin, device.id(), request);
+
+    assertThat(response.deviceId()).isEqualTo(device.id());
+    assertThat(response.deviceCode()).isEqualTo("entry-01");
+    assertThat(response.name()).isEqualTo(device.name());
+    assertThat(response.operatorUserId()).isEqualTo(user.id());
+    assertThat(response.mqttProvisioningStatus()).isEqualTo(MqttProvisioningStatus.PROVISIONED);
+    verify(devices).updateCatalogMetadata(admin, device.id(), changes);
+  }
+
+  @Test
+  void validatesSuppliedFieldsAndRejectsExplicitNull() {
+    var invalid = json.readValue("{\"deviceCode\":\"-invalid\"}", UpdateCatalogDeviceRequest.class);
+    var nameOnly = json.readValue("{\"name\":\"Entry screen\"}", UpdateCatalogDeviceRequest.class);
+    try (var factory = Validation.buildDefaultValidatorFactory()) {
+      assertThat(factory.getValidator().validate(invalid))
+          .extracting(violation -> violation.getPropertyPath().toString())
+          .containsExactly("deviceCode");
+      assertThat(factory.getValidator().validate(nameOnly)).isEmpty();
+    }
+    assertThat(nameOnly.toChanges()).isEqualTo(new CatalogMetadataChanges(null, "Entry screen"));
+    assertThatThrownBy(
+            () -> json.readValue("{\"deviceCode\":null}", UpdateCatalogDeviceRequest.class))
+        .isInstanceOf(JacksonException.class);
+    assertThatThrownBy(() -> json.readValue("{\"name\":null}", UpdateCatalogDeviceRequest.class))
+        .isInstanceOf(JacksonException.class);
+  }
 
   @Test
   void returnsTheIssuedTokenInANoStoreCreatedResponse() {

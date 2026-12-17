@@ -117,6 +117,8 @@ class IdentitySecurityConfiguration {
                     .hasRole("USER")
                     .requestMatchers(HttpMethod.PUT, "/api/v1/devices/{deviceId}/assignment")
                     .hasRole("ADMIN")
+                    .requestMatchers(HttpMethod.PATCH, "/api/v1/devices/{deviceId}")
+                    .hasRole("ADMIN")
                     .requestMatchers(HttpMethod.DELETE, "/api/v1/devices/{deviceId}/assignment")
                     .hasRole("ADMIN")
                     .requestMatchers(

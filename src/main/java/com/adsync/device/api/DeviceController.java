@@ -32,6 +32,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -54,6 +55,15 @@ class DeviceController {
     Device device = devices.addCatalogDevice(user, request.deviceCode(), request.name());
     return ResponseEntity.created(URI.create("/api/v1/devices/" + device.id()))
         .body(deviceResponse(device, Instant.now(), true));
+  }
+
+  @PatchMapping("/{deviceId}")
+  DeviceResponse updateCatalogMetadata(
+      @AuthenticationPrincipal CurrentUser user,
+      @PathVariable UUID deviceId,
+      @Valid @RequestBody UpdateCatalogDeviceRequest request) {
+    Device device = devices.updateCatalogMetadata(user, deviceId, request.toChanges());
+    return deviceResponse(device, Instant.now(), true);
   }
 
   @PostMapping("/{deviceId}/api-token")
@@ -135,7 +145,7 @@ class DeviceController {
   }
 
   record AddCatalogDevice(
-      @NotBlank @Pattern(regexp = "[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}") String deviceCode,
+      @NotBlank @Pattern(regexp = Device.CODE_PATTERN) String deviceCode,
       @NotBlank @Size(max = 255) String name) {}
 
   record DeviceApiTokenResponse(UUID deviceId, String token) {

@@ -1,13 +1,17 @@
 package com.adsync.device.infrastructure;
 
+import com.adsync.common.error.AppException;
+import com.adsync.common.error.ErrorCode;
 import com.adsync.device.application.Devices;
 import com.adsync.device.domain.Device;
 import com.adsync.device.domain.Device.Heartbeat;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
@@ -16,6 +20,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 @RequiredArgsConstructor
 class DevicePersistence implements Devices {
+  private static final String UNIQUE_VIOLATION = "23505";
+
   private final JpaDevices devices;
 
   @Override
@@ -23,6 +29,20 @@ class DevicePersistence implements Devices {
     return devices.insertCatalogDevice(
             device.id(), device.code(), device.name(), device.createdAt())
         == 1;
+  }
+
+  @Override
+  public void updateCatalogMetadata(UUID deviceId, String code, String name, Instant now) {
+    try {
+      devices.updateCatalogMetadata(deviceId, code, name, now);
+    } catch (DataIntegrityViolationException error) {
+      // Để ràng buộc duy nhất chặn mã trùng, kể cả khi hai yêu cầu ghi đồng thời.
+      if (error.getMostSpecificCause() instanceof SQLException sql
+          && UNIQUE_VIOLATION.equals(sql.getSQLState())) {
+        throw new AppException(ErrorCode.DEVICE_CODE_EXISTS, error);
+      }
+      throw error;
+    }
   }
 
   @Override

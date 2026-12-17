@@ -15,6 +15,22 @@ public record Device(
     String softwareVersion,
     Instant createdAt,
     int assignmentVersion) {
+  public static final String CODE_PATTERN = "[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}";
+
+  public record CatalogMetadataChanges(String deviceCode, String name) {}
+
+  public Device withCatalogMetadata(String code, String name) {
+    return new Device(
+        id,
+        code,
+        name,
+        operatorUserId,
+        mqttProvisioning,
+        lastSeenAt,
+        softwareVersion,
+        createdAt,
+        assignmentVersion);
+  }
 
   public enum Status {
     ONLINE,

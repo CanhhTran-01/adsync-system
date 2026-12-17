@@ -3,6 +3,7 @@ package com.adsync.device.application;
 import com.adsync.common.error.AppException;
 import com.adsync.common.error.ErrorCode;
 import com.adsync.device.domain.Device;
+import com.adsync.device.domain.Device.CatalogMetadataChanges;
 import com.adsync.device.domain.Device.MqttProvisioning;
 import com.adsync.identity.application.CurrentUser;
 import com.adsync.identity.application.IdentityService;
@@ -48,6 +49,33 @@ public class DeviceService {
       throw new AppException(ErrorCode.DEVICE_CODE_EXISTS);
     }
     return device;
+  }
+
+  @Transactional
+  public Device updateCatalogMetadata(
+      CurrentUser admin, UUID deviceId, CatalogMetadataChanges changes) {
+    requireAdmin(admin);
+    if ((changes.deviceCode() != null && !changes.deviceCode().matches(Device.CODE_PATTERN))
+        || (changes.name() != null
+            && (changes.name().isBlank() || changes.name().length() > 255))) {
+      throw new AppException(ErrorCode.VALIDATION_ERROR);
+    }
+
+    // Khóa thiết bị trước khi áp dụng các trường được gửi để hai lượt sửa riêng không ghi đè nhau.
+    Device current =
+        devices
+            .findForUpdate(deviceId)
+            .orElseThrow(() -> new AppException(ErrorCode.DEVICE_NOT_FOUND));
+    String code =
+        changes.deviceCode() == null
+            ? current.code()
+            : changes.deviceCode().toLowerCase(Locale.ROOT);
+    String name = changes.name() == null ? current.name() : changes.name().strip();
+    if (current.code().equals(code) && current.name().equals(name)) {
+      return current;
+    }
+    devices.updateCatalogMetadata(deviceId, code, name, Instant.now());
+    return current.withCatalogMetadata(code, name);
   }
 
   @Transactional

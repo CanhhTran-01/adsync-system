@@ -16,6 +16,7 @@ import com.adsync.common.error.ErrorCode;
 import com.adsync.device.application.DeviceService.AssignmentReleased;
 import com.adsync.device.application.DeviceService.MqttConfiguration;
 import com.adsync.device.domain.Device;
+import com.adsync.device.domain.Device.CatalogMetadataChanges;
 import com.adsync.device.domain.Device.MqttProvisioning;
 import com.adsync.device.domain.Device.MqttProvisioningStatus;
 import com.adsync.identity.application.CurrentUser;
@@ -79,6 +80,88 @@ class DeviceServiceTest {
         .isInstanceOfSatisfying(
             AppException.class,
             error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.DEVICE_CODE_EXISTS));
+  }
+
+  @Test
+  void adminUpdatesOnlySuppliedMetadataOnAnAssignedDevice() {
+    var current = deviceAssignedTo(user.id(), MqttProvisioningStatus.PROVISIONED);
+    when(devices.findForUpdate(current.id())).thenReturn(Optional.of(current));
+
+    Device renamed =
+        service.updateCatalogMetadata(
+            admin, current.id(), new CatalogMetadataChanges(null, " Entry screen "));
+
+    assertThat(renamed.name()).isEqualTo("Entry screen");
+    assertThat(renamed).usingRecursiveComparison().ignoringFields("name").isEqualTo(current);
+    verify(devices)
+        .updateCatalogMetadata(
+            eq(current.id()), eq(current.code()), eq("Entry screen"), any(Instant.class));
+
+    when(devices.findForUpdate(current.id())).thenReturn(Optional.of(renamed));
+    Device recoded =
+        service.updateCatalogMetadata(
+            admin, current.id(), new CatalogMetadataChanges("ENTRY-01", null));
+
+    assertThat(recoded.code()).isEqualTo("entry-01");
+    assertThat(recoded).usingRecursiveComparison().ignoringFields("code").isEqualTo(renamed);
+    verify(devices)
+        .updateCatalogMetadata(
+            eq(current.id()), eq("entry-01"), eq(renamed.name()), any(Instant.class));
+  }
+
+  @Test
+  void preservesTheCurrentRecordWhenNormalizedValuesMatch() {
+    var current =
+        deviceAssignedTo(user.id(), MqttProvisioningStatus.PROVISIONED)
+            .withCatalogMetadata("entry-01", "Entry screen");
+    when(devices.findForUpdate(current.id())).thenReturn(Optional.of(current));
+
+    assertThat(
+            service.updateCatalogMetadata(
+                admin, current.id(), new CatalogMetadataChanges("ENTRY-01", " Entry screen ")))
+        .isSameAs(current);
+
+    verify(devices).findForUpdate(current.id());
+    verifyNoMoreInteractions(devices);
+  }
+
+  @Test
+  void rejectsNonAdminEditsAndInvalidMetadata() {
+    UUID deviceId = UUID.randomUUID();
+    assertThatThrownBy(
+            () ->
+                service.updateCatalogMetadata(
+                    user, deviceId, new CatalogMetadataChanges(null, "Lobby")))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
+    assertThatThrownBy(
+            () ->
+                service.updateCatalogMetadata(
+                    admin, deviceId, new CatalogMetadataChanges(null, " ")))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR));
+    assertThatThrownBy(
+            () ->
+                service.updateCatalogMetadata(
+                    admin, deviceId, new CatalogMetadataChanges("entry 01", null)))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR));
+    verifyNoInteractions(devices);
+  }
+
+  @Test
+  void editingAMissingDeviceReturnsNotFound() {
+    UUID deviceId = UUID.randomUUID();
+    assertThatThrownBy(
+            () ->
+                service.updateCatalogMetadata(
+                    admin, deviceId, new CatalogMetadataChanges("entry-01", null)))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.DEVICE_NOT_FOUND));
   }
 
   @Test
