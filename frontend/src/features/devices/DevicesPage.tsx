@@ -32,9 +32,9 @@ export function DevicesPage({ isAdmin, ...access }: DeviceAccess & { isAdmin: bo
     <div className="device-toolbar">
       <h2 id="device-list-title">{title}</h2>
       <div className="device-tools">
-        <a className="media-button" href="/simulator_1/index.html" target="_blank" rel="noopener"
+        <a className="media-button" href="/simulator/simulator_1/index.html" target="_blank" rel="noopener"
           aria-label="Mở Simulator 1 trong tab mới">Simulator 1</a>
-        <a className="media-button" href="/simulator_2/index.html" target="_blank" rel="noopener"
+        <a className="media-button" href="/simulator/simulator_2/index.html" target="_blank" rel="noopener"
           aria-label="Mở Simulator 2 trong tab mới">Simulator 2</a>
         <button type="button" className="media-button" disabled={state.status === "loading"}
           onClick={refresh}>Tải lại</button>

@@ -10,9 +10,7 @@ export default defineConfig({
     strictPort: true,
     proxy: {
       "/api": backend,
-      "/simulator/": backend,
-      "/simulator_1/": backend,
-      "/simulator_2/": backend,
+      "/simulator": backend,
     },
   },
 });
