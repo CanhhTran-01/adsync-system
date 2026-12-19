@@ -9,7 +9,7 @@ export { PlaybackError, verifyChecksum } from "./media.js";
 const get = id => document.getElementById(id);
 const instance = globalThis.document?.documentElement.dataset.simulator;
 const connectionKey = instance ? `adsync:simulator-connection:${instance}` : "adsync:simulator-connection";
-const playbackAudio = { muted: true, volume: 1 };
+const playbackAudio = { muted: false, volume: 1 };
 let session;
 let displayed;
 

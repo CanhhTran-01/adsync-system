@@ -28,7 +28,7 @@ class TestVideo extends EventTarget {
   load() {}
 }
 
-test("manual and scheduled videos reuse the audio settings chosen on the player", async context => {
+test("videos start with sound and reuse audio settings for manual and scheduled playback", async context => {
   let blockAudiblePlayback = false;
   const display = { replaceChildren(element) { this.video = element; } };
   const events = { querySelector: () => null, prepend() {}, children: [] };
@@ -55,7 +55,7 @@ test("manual and scheduled videos reuse the audio settings chosen on the player"
   const { signal } = new AbortController();
   await render(active, media, signal);
   const first = display.video;
-  assert.deepEqual(first.attempts, [{ muted: true, volume: 1 }]);
+  assert.deepEqual(first.attempts, [{ muted: false, volume: 1 }]);
   first.changeVolume(false, 0.4);
 
   await render(active, media, signal);
