@@ -41,12 +41,18 @@ class IdentitySecurityConfiguration {
                     .permitAll()
                     .requestMatchers(
                         HttpMethod.GET,
+                        "/",
+                        "/index.html",
+                        "/assets/**",
                         "/simulator/**",
                         "/simulator_1/index.html",
                         "/simulator_2/index.html")
                     .permitAll()
                     .requestMatchers(
                         HttpMethod.HEAD,
+                        "/",
+                        "/index.html",
+                        "/assets/**",
                         "/simulator/**",
                         "/simulator_1/index.html",
                         "/simulator_2/index.html")
