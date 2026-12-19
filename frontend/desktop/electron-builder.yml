@@ -1,0 +1,20 @@
+appId: com.adsync.desktop
+artifactName: Adsync.exe
+directories:
+  output: release
+files:
+  - desktop/*.cjs
+  - desktop/startup.html
+  - package.json
+extraResources:
+  - from: ../target/desktop-backend/adsync-desktop-backend.jar
+    to: adsync-desktop-backend.jar
+  - from: ..
+    to: deployment
+    filter:
+      - .env.example
+      - compose.yaml
+      - compose.mqtt-dynamic.yaml
+      - docker/**/*
+win:
+  target: portable

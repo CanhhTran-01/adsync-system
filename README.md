@@ -208,6 +208,26 @@ To provision MQTT accounts automatically after assignment, set `ADSYNC_MQTT_PROV
 
 The [browser Simulator](simulator/README.md) plays images and short videos using the same MQTT commands as a device. Enable Dynamic Security and automatic provisioning for this flow. Open `http://localhost:8083/simulator/index.html` to choose an instance, or open `/simulator/simulator_1/index.html` and `/simulator/simulator_2/index.html` directly. Enter a different device token in each tab to test two devices. Both instances fetch their own MQTT credentials and connect over `ws://127.0.0.1:9002/mqtt` by default. The old `/simulator_1/index.html` and `/simulator_2/index.html` URLs redirect to their respective pages.
 
+## Build and run Adsync.exe on Windows
+
+Install Node.js 24 and JDK 21 to build. From the repository root, run:
+
+```powershell
+cd frontend
+npm.cmd ci
+npm.cmd run build:desktop
+```
+
+Open `frontend\release\Adsync.exe` from File Explorer. It is a portable Windows app. The build packages the React UI and the Simulator into the Spring Boot JAR and bundles the JAR and Docker Compose definitions in the executable.
+
+On the machine that runs the app:
+
+1. Install Java 21 and Docker Desktop with its Linux container engine. Make `java` and `docker` available on `PATH`. For media processing, also install FFmpeg and FFprobe or set their paths as described in [media setup](#upload-and-browse-media).
+2. Copy your working AdSync `.env` to `%APPDATA%\Adsync\.env`. If you open the app first, it creates a template there. Fill it using the [local setup](#run-locally), [administrator setup](#sign-in-to-the-backend), and [MQTT setup](#run-mosquitto-with-dynamic-security-for-development) instructions. Configure `ADSYNC_MQTT_PROVISIONING_ENABLED=true` to use the Dynamic Security Compose override and provision Simulator accounts. Start local Ollama and install the configured model to use AI.
+3. Double-click `Adsync.exe` and sign in. The app starts Docker Desktop if needed, waits for PostgreSQL, MinIO, and Mosquitto, and then opens the UI at `http://127.0.0.1:8083`. It reuses a running backend if it already serves the packaged UI. Stop an older development server on port `8083` before opening the app.
+
+The app uses the `adsync-system` Docker Compose project by default. Set `COMPOSE_PROJECT_NAME` in its `.env` to match an existing installation that uses a different project name. Closing the app stops the backend it started and leaves Compose services and data available. Startup diagnostics are in `%APPDATA%\Adsync\launcher.log`. Set `ADSYNC_DESKTOP_HOME` before opening the executable to use a different configuration and log directory.
+
 ## Run the frontend
 
 With Node.js 24, open a separate terminal at the repository root and run:
