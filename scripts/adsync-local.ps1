@@ -1,0 +1,167 @@
+﻿param([Parameter(Mandatory)][ValidateSet('Start', 'Stop')][string]$Action)
+
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+Set-Location -LiteralPath $root
+$localDir = Join-Path $root '.adsync-local'
+$logs = Join-Path $localDir 'run'
+$compose = @('compose', '-f', 'compose.yaml', '-f', 'compose.mqtt-dynamic.yaml')
+$jar = Join-Path $root 'target\adsync-system-0.0.1-SNAPSHOT.jar'
+$java = if ($env:JAVA_HOME) { "$env:JAVA_HOME\bin\java.exe" } else { 'java.exe' }
+
+# Expo Web dùng cùng origin với /api để trình duyệt không cần cấu hình CORS riêng.
+$preview = "import {preview} from 'vite'; const app=await preview({configFile:false,root:process.argv[1]," +
+    "preview:{host:'127.0.0.1',port:8081,strictPort:true,proxy:{'/api':'http://127.0.0.1:8083'}}}); app.printUrls()"
+$apps = [ordered]@{
+    Backend = @{
+        Exe = $java; Port = 8083; Dir = $root
+        Arguments = "-jar `"$jar`" --server.address=127.0.0.1"
+    }
+    Expo = @{
+        Exe = 'node.exe'; Port = 8081; Dir = "$root\frontend"
+        Arguments = "--input-type=module -e `"$preview`" `"$root\React-Native-Nhung`""
+    }
+    Dashboard = @{
+        Exe = 'node.exe'; Port = 5180; Dir = "$root\frontend"
+        Arguments = "`"$root\frontend\node_modules\vite\bin\vite.js`" --host 127.0.0.1 --port 5180 --strictPort"
+    }
+    Qemu = @{
+        Exe = "$localDir\qemu\bin\qemu-system-xtensa.exe"; Port = 15555; Dir = $root
+        Arguments = '-display none -monitor none -serial tcp:127.0.0.1:15555,server=on,wait=on ' +
+            "-machine esp32s3 -nic none -drive `"file=$localDir\flash.bin,if=mtd,format=raw`""
+    }
+    Viewer = @{
+        Exe = "$localDir\python\python.exe"; Dir = $root
+        Arguments = "-B -u `"$root\AdSync-Esp32\tools\qemu_viewer.py`" --tcp 127.0.0.1:15555"
+    }
+}
+
+function Get-AdSyncProcess($Name) {
+    # Đối chiếu cả câu lệnh có đường dẫn tuyệt đối. Không tắt ứng dụng khác theo tên hoặc cổng.
+    $app = $apps[$Name]
+    $exe = [IO.Path]::GetFileName($app.Exe)
+    foreach ($item in Get-CimInstance Win32_Process -Filter "Name='$exe'") {
+        $arguments = ([string]$item.CommandLine).Trim() -replace '^(?:"[^"]+"|\S+)\s+', ''
+        if ($arguments -ne $app.Arguments) { continue }
+        $process = Get-Process -Id $item.ProcessId -ErrorAction SilentlyContinue
+        # CIM làm tròn thời gian tạo đến micro giây, tương ứng 10 tick của .NET.
+        if ($process -and [Math]::Abs($process.StartTime.Ticks - $item.CreationDate.Ticks) -lt 10) {
+            return $process
+        }
+    }
+}
+
+function Stop-AdSyncProcess($Name) {
+    $process = Get-AdSyncProcess $Name
+    if (!$process) { return }
+    Write-Host "Dừng $Name (PID $($process.Id))"
+    if ($process.CloseMainWindow() -and $process.WaitForExit(5000)) { return }
+    if (!$process.HasExited) { Stop-Process -InputObject $process -Force }
+    if (!$process.WaitForExit(5000)) { throw "Không dừng được $Name." }
+}
+
+function Start-AdSyncProcess($Name) {
+    $app = $apps[$Name]
+    $process = Get-AdSyncProcess $Name
+    if (!$process) {
+        if ($app.Port -and (Get-NetTCPConnection -State Listen -LocalPort $app.Port -ErrorAction SilentlyContinue)) {
+            throw "Cổng $($app.Port) đang được ứng dụng khác dùng. Hãy kiểm tra trước khi bật $Name."
+        }
+        Write-Host "Đang bật $Name..."
+        $process = Start-Process -FilePath $app.Exe -WorkingDirectory $app.Dir -ArgumentList $app.Arguments `
+            -RedirectStandardOutput "$logs\$Name.log" -RedirectStandardError "$logs\$Name.err" `
+            -WindowStyle Hidden -PassThru
+    }
+
+    $deadline = (Get-Date).AddSeconds(75)
+    while (!$process.HasExited -and (Get-Date) -lt $deadline) {
+        # Không thử kết nối vào cổng serial vì QEMU chỉ chờ một Viewer.
+        if ($Name -eq 'Viewer') {
+            $lastStatus = Select-String -LiteralPath "$logs\Viewer.log" -SimpleMatch '[status]' | Select-Object -Last 1
+            $ready = $lastStatus.Line -match '\[status\] Online'
+        } else {
+            $ready = Get-NetTCPConnection -State Listen -LocalPort $app.Port -OwningProcess $process.Id -ErrorAction SilentlyContinue
+        }
+        if ($ready) {
+            Write-Host "[OK] $Name (PID $($process.Id))" -ForegroundColor Green
+            return
+        }
+        Start-Sleep -Milliseconds 600
+    }
+    throw "$Name chưa sẵn sàng. Xem $logs\$Name.log và $logs\$Name.err."
+}
+
+function Test-AdSyncDocker {
+    # Docker ghi ra stderr khi Desktop chưa chạy. Đọc mã thoát để quyết định có cần mở Desktop.
+    $ErrorActionPreference = 'Continue'
+    docker.exe info --format '{{.OSType}}' *> $null
+    return $LASTEXITCODE -eq 0
+}
+
+function Start-AdSyncDocker {
+    if (!(Test-AdSyncDocker)) {
+        Write-Host 'Đang khởi động Docker Desktop...'
+        docker.exe desktop start --detach
+        if ($LASTEXITCODE -ne 0) { throw 'Không mở được Docker Desktop.' }
+        $deadline = (Get-Date).AddMinutes(3)
+        while (!(Test-AdSyncDocker)) {
+            if ((Get-Date) -ge $deadline) { throw 'Docker Desktop chưa sẵn sàng sau 3 phút.' }
+            Start-Sleep -Seconds 3
+        }
+    }
+    docker.exe @compose up -d --wait --wait-timeout 120
+    if ($LASTEXITCODE -ne 0) { throw 'Không khởi động được dịch vụ Docker của AdSync.' }
+}
+
+function Start-AdSync {
+    foreach ($file in @('.env', 'frontend\node_modules\vite\bin\vite.js', 'React-Native-Nhung\dist\index.html',
+        'AdSync-Esp32\tools\qemu_viewer.py', $apps.Qemu.Exe, $apps.Viewer.Exe, "$localDir\flash.bin",
+        "$localDir\ffmpeg\ffmpeg.exe", "$localDir\ffmpeg\ffprobe.exe")) {
+        if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw "Thiếu $file. Xem .adsync-local\CHAY-LAI.md." }
+    }
+    if (!(Test-Path -LiteralPath $jar)) {
+        Write-Host 'Đang đóng gói backend...'
+        & .\mvnw.cmd -DskipTests package
+        if ($LASTEXITCODE -ne 0) { throw 'Maven không tạo được JAR.' }
+    }
+    $env:ADSYNC_FFMPEG_PATH = "$localDir\ffmpeg\ffmpeg.exe"
+    $env:ADSYNC_FFPROBE_PATH = "$localDir\ffmpeg\ffprobe.exe"
+    $env:PYTHONUTF8 = '1'
+    Start-AdSyncDocker
+    Start-AdSyncProcess Backend
+    Start-AdSyncProcess Expo
+    Start-AdSyncProcess Dashboard
+
+    # Nếu người dùng đóng một cửa sổ, khởi động lại cả cặp để nối lại serial và MQTT.
+    if (!(Get-AdSyncProcess Qemu) -or !(Get-AdSyncProcess Viewer)) {
+        Stop-AdSyncProcess Viewer
+        Stop-AdSyncProcess Qemu
+    }
+    Start-AdSyncProcess Qemu
+    Start-AdSyncProcess Viewer
+    Write-Host 'React Native    http://127.0.0.1:8081/'
+    Write-Host 'Thiết bị        http://127.0.0.1:5180/#thiet-bi'
+}
+
+function Stop-AdSync {
+    foreach ($name in 'Viewer', 'Qemu', 'Dashboard', 'Expo', 'Backend') {
+        Stop-AdSyncProcess $name
+    }
+    if (Test-AdSyncDocker) {
+        docker.exe @compose stop
+        if ($LASTEXITCODE -ne 0) { throw 'Không dừng được các container AdSync.' }
+    }
+    Write-Host 'Đã dừng AdSync. Dữ liệu Docker được giữ nguyên.'
+}
+
+try {
+    [void][IO.Directory]::CreateDirectory($logs)
+    # Không để hai lần nhấp chạy đan xen khi Docker hoặc Spring Boot đang khởi động.
+    $lock = [IO.File]::Open("$logs\launcher.lock", 'OpenOrCreate', 'Write', 'None')
+    if ($Action -eq 'Start') { Start-AdSync } else { Stop-AdSync }
+} catch {
+    Write-Host $_.Exception.Message -ForegroundColor Red
+    exit 1
+} finally {
+    if ($lock) { $lock.Dispose() }
+}
