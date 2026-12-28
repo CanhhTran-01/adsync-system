@@ -6,8 +6,8 @@ import { Toast } from "../../components/Toast";
 import type { ToastMessage } from "../../components/Toast";
 import { mediaErrorMessage, requestUpload } from "./api";
 import { formatFileSize } from "./mediaFormat";
+import { mediaAccept, mediaFormatList, mediaUploadError } from "./mediaUpload";
 
-const extensions = [".jpg", ".jpeg", ".png", ".mp4", ".mp3", ".wav"];
 const fileErrorCodes = new Set(["INVALID_MEDIA", "UNSUPPORTED_MEDIA", "MEDIA_TOO_LARGE"]);
 
 export function MediaUploadDialog({ accessToken, onDismiss, onUploaded, onSessionExpired }: {
@@ -38,12 +38,13 @@ export function MediaUploadDialog({ accessToken, onDismiss, onUploaded, onSessio
   async function upload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (request.current) return;
-    if (!file || file.size === 0) {
-      showFailure(file ? "Tệp đang rỗng. Hãy chọn tệp khác." : "Hãy chọn một tệp để tải lên.", true);
+    if (!file) {
+      showFailure("Hãy chọn một tệp để tải lên.", true);
       return;
     }
-    if (!extensions.some((extension) => file.name.toLowerCase().endsWith(extension))) {
-      showFailure("Hãy chọn tệp JPEG, PNG, MP4, MP3 hoặc WAV.", true);
+    const validationError = mediaUploadError(file);
+    if (validationError) {
+      showFailure(validationError, true);
       return;
     }
 
@@ -73,14 +74,14 @@ export function MediaUploadDialog({ accessToken, onDismiss, onUploaded, onSessio
       <form className="media-upload-form" onSubmit={(event) => void upload(event)}>
         <div className="media-field">
           <label htmlFor={fileId}>Tệp media</label>
-          <input ref={input} id={fileId} type="file" accept={extensions.join(",")} disabled={busy}
+          <input ref={input} id={fileId} type="file" accept={mediaAccept} disabled={busy}
             aria-invalid={failure?.field || undefined}
             aria-describedby={`${fileId}-formats${failure?.field ? ` ${fileId}-error` : ""}`}
             onChange={(event) => {
               setFile(event.currentTarget.files?.[0] ?? null);
               setFailure(null);
             }} />
-          <p id={`${fileId}-formats`} className="media-hint">JPEG, PNG, MP4, MP3 hoặc WAV</p>
+          <p id={`${fileId}-formats`} className="media-hint">{mediaFormatList}</p>
           {file && <p className="media-hint">Dung lượng {formatFileSize(file.size)}</p>}
           {failure && <p id={`${fileId}-error`} className="media-inline-error">{failure.message}</p>}
         </div>
