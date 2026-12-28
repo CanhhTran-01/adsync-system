@@ -45,6 +45,30 @@ class MediaUploadStagingTest {
   }
 
   @Test
+  void rejectsMp4RenamedToMjpeg() {
+    byte[] mp4 = {0, 0, 0, 24, 'f', 't', 'y', 'p', 'i', 's', 'o', 'm'};
+    assertThatThrownBy(
+            () ->
+                new MediaUploadStaging("1MB")
+                    .stage("clip.mjpeg", mp4.length, new ByteArrayInputStream(mp4)))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.UNSUPPORTED_MEDIA));
+  }
+
+  @Test
+  void rejectsMjpegWhenTheLastFrameIsTruncated() {
+    byte[] truncated = HexFormat.of().parseHex("ffd8ffe00004abcdffd9ffd8ffe00004abcd");
+    assertThatThrownBy(
+            () ->
+                new MediaUploadStaging("1MB")
+                    .stage("cut.mjpeg", truncated.length, new ByteArrayInputStream(truncated)))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.INVALID_MEDIA));
+  }
+
+  @Test
   void enforcesTheLimitAgainstActualSize() {
     byte[] contents = new byte[20];
     System.arraycopy(PNG, 0, contents, 0, PNG.length);

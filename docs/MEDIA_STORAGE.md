@@ -52,7 +52,9 @@ sequenceDiagram
     API-->>Client: 201 with media metadata
 ```
 
-The backend processes media synchronously. The default limits are 50 MB per file and 51 MB per multipart request. The allowlist is JPEG (`.jpg` or `.jpeg`), PNG, MP4 with a video track and a supported MP4 container brand, MP3 and RIFF WAV. Audio metadata includes duration. Images and videos provide dimensions and a JPEG thumbnail bounded by 640 × 640. JPEG keys use the `.jpg` extension. Each FFprobe or FFmpeg process has a 30-second timeout.
+The backend processes media synchronously. The default limits are 50 MB per file and 51 MB per multipart request. The allowlist is JPEG (`.jpg` or `.jpeg`), PNG, MP4 with a video track and a supported MP4 container brand, raw MJPEG (`.mjpeg`), MP3 and RIFF WAV. Audio metadata includes duration. Images and videos provide dimensions and a JPEG thumbnail bounded by 640 × 640. JPEG keys use the `.jpg` extension. Each FFprobe or FFmpeg process has a 30-second timeout.
+
+Raw MJPEG for ESP32 consists of consecutive baseline JPEG frames and ends with the JPEG end marker `FF D9`. The backend checks this marker during staging. FFprobe must report the MJPEG Baseline profile, at least two decoded frames and an equal packet count. Raw streams have no reliable duration metadata, so the backend divides the frame count by the ESP32 playback rate of 10 fps and rounds up to whole seconds. Store the original bytes as `video/mjpeg` and generate a separate JPEG thumbnail from the first frame.
 
 ### Validation
 

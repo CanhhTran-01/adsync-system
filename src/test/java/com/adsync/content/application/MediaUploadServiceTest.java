@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -17,9 +18,13 @@ import com.adsync.content.domain.MediaAsset;
 import com.adsync.content.domain.MediaAsset.Metadata;
 import com.adsync.content.domain.MediaAsset.Status;
 import com.adsync.content.domain.MediaFormat;
+import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.UUID;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -33,6 +38,30 @@ class MediaUploadServiceTest {
   private final UUID uploader = UUID.randomUUID();
   private final MediaUploadService service =
       new MediaUploadService(new MediaUploadStaging("1MB"), assets, storage, processor);
+
+  @Test
+  void storesMjpegAsVideoWithAJpegThumbnail() throws IOException {
+    var frames = new ByteArrayOutputStream();
+    var frame = new BufferedImage(160, 128, BufferedImage.TYPE_INT_RGB);
+    ImageIO.write(frame, "jpeg", frames);
+    ImageIO.write(frame, "jpeg", frames);
+    var metadata = new Metadata(1, 160, 128);
+    when(processor.process(eq(MediaFormat.MJPEG), any(), any())).thenReturn(metadata);
+
+    var saved =
+        service.upload(
+            "demo.MJPEG", frames.size(), new ByteArrayInputStream(frames.toByteArray()), uploader);
+
+    assertThat(saved.format()).isEqualTo(MediaFormat.MJPEG);
+    assertThat(saved.format().getType()).isEqualTo(MediaFormat.Type.VIDEO);
+    assertThat(saved.metadata()).isEqualTo(metadata);
+    assertThat(saved.processingStatus()).isEqualTo(Status.READY);
+    assertThat(saved.storageKey()).startsWith("originals/videos/").endsWith(".mjpeg");
+    assertThat(saved.thumbnailKey()).startsWith("thumbnails/videos/").endsWith(".jpg");
+    verify(storage).put(eq(saved.storageKey()), any(), eq("video/mjpeg"));
+    verify(storage).put(eq(saved.thumbnailKey()), any(), eq("image/jpeg"));
+    verify(assets).save(saved);
+  }
 
   @Test
   void persistsReadyOnlyAfterStoringTheOriginalAndThumbnail() {

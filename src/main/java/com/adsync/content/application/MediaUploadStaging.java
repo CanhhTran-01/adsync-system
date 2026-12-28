@@ -5,6 +5,7 @@ import com.adsync.common.error.ErrorCode;
 import com.adsync.content.domain.MediaFormat;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.RandomAccessFile;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.DigestOutputStream;
@@ -75,7 +76,20 @@ class MediaUploadStaging {
         output.write(buffer, 0, read);
       }
     }
+    if (format == MediaFormat.MJPEG) {
+      verifyMjpegEnd(source, size);
+    }
     return new StagedMedia(source, name, format, size, HexFormat.of().formatHex(digest.digest()));
+  }
+
+  private static void verifyMjpegEnd(Path source, long size) throws IOException {
+    // FFprobe có thể đếm cả khung cuối thiếu dấu kết thúc JPEG, còn ESP32 sẽ bỏ khung đó.
+    try (var file = new RandomAccessFile(source.toFile(), "r")) {
+      file.seek(size - 2);
+      if (file.readUnsignedShort() != 0xffd9) {
+        throw new AppException(ErrorCode.INVALID_MEDIA);
+      }
+    }
   }
 
   private static String originalName(String filename) {

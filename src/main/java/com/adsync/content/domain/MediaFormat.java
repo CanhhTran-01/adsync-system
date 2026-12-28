@@ -14,6 +14,7 @@ public enum MediaFormat {
   JPEG("jpg", "image/jpeg", Type.IMAGE),
   PNG("png", "image/png", Type.IMAGE),
   MP4("mp4", "video/mp4", Type.VIDEO),
+  MJPEG("mjpeg", "video/mjpeg", Type.VIDEO),
   MP3("mp3", "audio/mpeg", Type.AUDIO),
   WAV("wav", "audio/wav", Type.AUDIO);
 
@@ -34,7 +35,9 @@ public enum MediaFormat {
       return false;
     }
     return switch (this) {
-      case JPEG -> header[0] == (byte) 0xff && header[1] == (byte) 0xd8 && header[2] == (byte) 0xff;
+      // MJPEG bắt đầu bằng một ảnh JPEG. FFprobe sẽ kiểm tra số khung hình khi xử lý video.
+      case JPEG, MJPEG ->
+          header[0] == (byte) 0xff && header[1] == (byte) 0xd8 && header[2] == (byte) 0xff;
       case PNG ->
           Arrays.equals(
               header, 0, 8, new byte[] {(byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10}, 0, 8);

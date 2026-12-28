@@ -67,7 +67,7 @@ Invoke-RestMethod -Uri 'http://localhost:8083/api/v1/media?processingStatus=READ
 
 An upload returns `201 Created` with a `mediaId`, `processingStatus: READY`, checksum and metadata. Use `GET /api/v1/media/{mediaId}` to look it up. A `USER` sees their own files. An `ADMIN` can browse all media metadata and see who uploaded each file. The list supports `mediaType`, `processingStatus` and `keyword` filters.
 
-The allowlist covers JPEG, PNG, MP4 with a video track, MP3 and WAV. Images and videos get JPEG thumbnails. The defaults allow 50 MB per file and 51 MB per multipart request. To change them, set `ADSYNC_MEDIA_MAX_FILE_SIZE` and `ADSYNC_MEDIA_MAX_REQUEST_SIZE`, leaving room for multipart headers.
+The upload API accepts JPEG, PNG, MP4 with a video track, raw MJPEG (`.mjpeg`), MP3 and WAV. Images and videos get JPEG thumbnails. The defaults allow 50 MB per file and 51 MB per multipart request. To change them, set `ADSYNC_MEDIA_MAX_FILE_SIZE` and `ADSYNC_MEDIA_MAX_REQUEST_SIZE`, leaving room for multipart headers.
 
 ## Create a playlist
 
@@ -186,7 +186,7 @@ Submit playback results with `POST /api/v1/devices/{deviceId}/playback-events` a
 
 Use a signed-in account's access token to list playback logs at `GET /api/v1/playback-logs?page=0&size=20`. An `ADMIN` sees all results. A `USER` sees logs from devices assigned to their account. Filter by `deviceId` or an ISO-8601 window on the playback start time with `from` (inclusive) and `to` (exclusive). Results are newest first.
 
-`PLAY` supports ready media, including short MP4 videos. The device player supplies codec support. The backend supplies the original uploaded file through a temporary URL.
+`PLAY` supplies the original media through a temporary URL. Choose a format supported by the target player. For ESP32-S3 QEMU, use a baseline JPEG or a raw MJPEG video prepared at 10 fps. For the browser Simulator, use an MP4 supported by the browser. The backend does not transcode uploads.
 
 To transfer a device, use **Thiết bị → Bỏ gán**, confirm, then choose **Gán thiết bị** and enter the next user's email. The API equivalent is `DELETE /api/v1/devices/{deviceId}/assignment?assignmentVersion=<version>` followed by the existing assignment request. The Simulator keeps its device token and stops the previous assignment's playback once it checks in with AdSync.
 

@@ -24,6 +24,7 @@ import org.springframework.stereotype.Component;
 class FfmpegMediaProcessor implements MediaProcessor {
   private static final int TIMEOUT_SECONDS = 30;
   private static final long MAX_PIXELS = 33_177_600;
+  private static final int MJPEG_FPS = 10;
 
   private final String ffmpeg;
   private final String ffprobe;
@@ -46,18 +47,29 @@ class FfmpegMediaProcessor implements MediaProcessor {
 
   private Metadata probe(MediaFormat format, Path source) {
     var command = new ArrayList<>(List.of(ffprobe, "-v", "error"));
+    if (format == MediaFormat.MJPEG) {
+      // Giới hạn kích thước ngay lúc giải mã vì cần đọc hết luồng để đếm khung hình.
+      command.addAll(List.of("-max_pixels", Long.toString(MAX_PIXELS)));
+    }
     command.addAll(inputOptions(format, source));
-    command.addAll(
-        List.of(
-            "-select_streams",
-            format.getType() == Type.AUDIO ? "a:0" : "V:0",
-            "-read_intervals",
-            "%+#1",
-            "-show_packets",
-            "-show_entries",
-            "packet=size:stream=codec_name,width,height:format=duration",
-            "-of",
-            "default=nw=1"));
+    command.addAll(List.of("-select_streams", format.getType() == Type.AUDIO ? "a:0" : "V:0"));
+    if (format == MediaFormat.MJPEG) {
+      command.addAll(
+          List.of(
+              "-count_frames",
+              "-count_packets",
+              "-show_entries",
+              "stream=codec_name,profile,width,height,nb_read_frames,nb_read_packets"));
+    } else {
+      command.addAll(
+          List.of(
+              "-read_intervals",
+              "%+#1",
+              "-show_packets",
+              "-show_entries",
+              "packet=size:stream=codec_name,width,height:format=duration"));
+    }
+    command.addAll(List.of("-of", "default=nw=1"));
     return metadata(format, run(command));
   }
 
@@ -71,8 +83,7 @@ class FfmpegMediaProcessor implements MediaProcessor {
           || (format == MediaFormat.MP3 && !codec.equals("mp3"))) {
         throw new AppException(ErrorCode.INVALID_MEDIA);
       }
-      positiveInt(properties.getProperty("size", "0"));
-      Integer duration = format.getType() == Type.IMAGE ? null : durationSeconds(properties);
+      Integer duration = durationSeconds(format, properties);
       if (format.getType() == Type.AUDIO) {
         return new Metadata(duration, null, null);
       }
@@ -95,12 +106,33 @@ class FfmpegMediaProcessor implements MediaProcessor {
     return number;
   }
 
-  private static int durationSeconds(Properties properties) {
+  private static Integer durationSeconds(MediaFormat format, Properties properties) {
+    if (format == MediaFormat.MJPEG) {
+      return mjpegDurationSeconds(properties);
+    }
+    positiveInt(properties.getProperty("size", "0"));
+    if (format.getType() == Type.IMAGE) {
+      return null;
+    }
     var duration = new BigDecimal(properties.getProperty("duration", "0"));
     if (duration.signum() <= 0) {
       throw new AppException(ErrorCode.INVALID_MEDIA);
     }
     return duration.setScale(0, RoundingMode.CEILING).intValueExact();
+  }
+
+  private static int mjpegDurationSeconds(Properties properties) {
+    int frames = positiveInt(properties.getProperty("nb_read_frames", "0"));
+    int packets = positiveInt(properties.getProperty("nb_read_packets", "0"));
+    // Loại ảnh JPEG đổi đuôi và luồng có gói không giải mã được thành khung hình.
+    if (!"mjpeg".equals(properties.getProperty("codec_name"))
+        || !"Baseline".equals(properties.getProperty("profile"))
+        || frames < 2
+        || frames != packets) {
+      throw new AppException(ErrorCode.INVALID_MEDIA);
+    }
+    // MJPEG thô không lưu thời lượng. Dùng cùng tốc độ với VIDEO_DEFAULT_FPS của ESP32.
+    return Math.ceilDiv(frames, MJPEG_FPS);
   }
 
   private void makeThumbnail(MediaFormat format, Path source, Path thumbnail) {
@@ -143,6 +175,7 @@ class FfmpegMediaProcessor implements MediaProcessor {
           case JPEG -> "jpeg_pipe";
           case PNG -> "png_pipe";
           case MP4 -> "mov";
+          case MJPEG -> "mjpeg";
           case MP3 -> "mp3";
           case WAV -> "wav";
         };
@@ -166,7 +199,7 @@ class FfmpegMediaProcessor implements MediaProcessor {
   private static String run(List<String> command) {
     Process process = null;
     try {
-      // FFprobe chỉ in vài trường của một stream và một packet. FFmpeg ghi JPEG ra file.
+      // Giới hạn đầu ra ở metadata tổng hợp, không in từng khung hình của video.
       process = new ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.DISCARD).start();
       try (var output = process.getInputStream();
           var input = process.getOutputStream()) {
