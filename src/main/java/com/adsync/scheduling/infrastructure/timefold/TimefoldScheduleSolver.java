@@ -3,6 +3,7 @@ package com.adsync.scheduling.infrastructure.timefold;
 import ai.timefold.solver.core.api.domain.valuerange.ValueRange;
 import ai.timefold.solver.core.api.domain.valuerange.ValueRangeFactory;
 import ai.timefold.solver.core.api.score.HardSoftScore;
+import ai.timefold.solver.core.api.solver.SolutionManager;
 import ai.timefold.solver.core.api.solver.SolverFactory;
 import ai.timefold.solver.core.config.solver.SolverConfig;
 import ai.timefold.solver.core.config.solver.termination.TerminationConfig;
@@ -48,6 +49,10 @@ public class TimefoldScheduleSolver implements ScheduleSolver {
                         UUID.randomUUID(), playback, startTimes(window, playback)))
             .toList();
     var solution = factory.buildSolver().solve(new SchedulePlanningProblem(assignments));
+    if (PlaybackSpacing.spread(solution.getAssignments())) {
+      // Chấm lại chính các mốc sẽ lưu, không dùng điểm cũ sau khi thay đổi lịch.
+      SolutionManager.create(factory).update(solution);
+    }
     if (!solution.getScore().isFeasible()) {
       throw new IllegalStateException("Timefold returned an infeasible schedule");
     }

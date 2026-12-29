@@ -116,6 +116,39 @@ class ScheduleOptimizationServiceTest {
   }
 
   @Test
+  void spacesThreePlaysAcrossTheRequestedTwoHours() {
+    var campaign = campaign(START.minusSeconds(90), START.plusSeconds(9000), 0, 3L);
+    given(campaign, List.of(DEVICE), item(UUID.randomUUID(), Type.IMAGE, 1, null));
+    var plan =
+        new ScheduleOptimizationService(inputs, new TimefoldScheduleSolver())
+            .optimize(user, List.of(campaign.id()), new Window(START, START.plusSeconds(7200)));
+    assertThat(plan.entries())
+        .extracting(Entry::startAt)
+        .containsExactly(START, START.plusSeconds(2400), START.plusSeconds(4800));
+    assertThat(plan.score()).isEqualTo("0hard/0soft");
+    assertThat(plan.unassigned()).isEmpty();
+  }
+
+  @Test
+  void respectsTheCampaignWindowAndAnOccupiedSlotWhenSpreading() {
+    var campaign = campaign(START, START.plusSeconds(120), 0, 3L);
+    var fixed = campaign(START.plusSeconds(40), START.plusSeconds(50));
+    given(campaign, List.of(DEVICE), item(UUID.randomUUID(), Type.IMAGE, 1, null));
+    given(fixed, List.of(DEVICE), item(UUID.randomUUID(), Type.VIDEO, 1, 10));
+    var plan =
+        new ScheduleOptimizationService(inputs, new TimefoldScheduleSolver())
+            .optimize(
+                user,
+                List.of(campaign.id(), fixed.id()),
+                new Window(START.minusSeconds(60), START.plusSeconds(180)));
+    assertThat(plan.entries())
+        .extracting(Entry::startAt)
+        .containsExactly(
+            START, START.plusSeconds(30), START.plusSeconds(40), START.plusSeconds(80));
+    assertThat(plan.score()).isEqualTo("0hard/0soft");
+  }
+
+  @Test
   void addsRepeatsOnlyUntilTheCampaignMeetsItsTargetAcrossDevices() {
     var campaign = campaign(START, START.plusSeconds(30), 0, 3L);
     var secondDevice = UUID.randomUUID();

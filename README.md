@@ -152,6 +152,8 @@ The response is `201 Created` with the saved `scheduleVersionId`, `DRAFT` status
 
 A positive `targetPlayCount` is a soft goal for the total scheduled playbacks across a campaign's target devices in the draft. The solver can repeat the shortest playlist item to close the gap, with up to 128 repeat candidates per campaign and subject to the scheduling window. The `unassigned` array covers the original playlist candidates.
 
+When a campaign targets more than one playback, the scheduler distributes the free time across the plays on each screen within the intersection of the campaign and request windows. Three 10-second plays in an empty 08:00–10:00 window start at 08:00, 08:40 and 09:20. Occupied slots can reduce the gaps. The scheduler keeps the selected plays, checks for overlaps and recalculates the Timefold score before saving.
+
 List your saved schedule versions, newest first, with `GET /api/v1/schedules?page=0&size=20`. Each item includes its `scheduleVersionId` for opening the saved schedule.
 
 Open a saved schedule as its owner with `GET /api/v1/schedules/{scheduleVersionId}`. The response includes its stored metadata and entries in chronological order.
