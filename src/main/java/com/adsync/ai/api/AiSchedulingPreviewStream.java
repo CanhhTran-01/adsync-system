@@ -49,7 +49,10 @@ class AiSchedulingPreviewStream {
         Mono.just(event("preview", AiSchedulingPreviewResponse.from(preview))),
         tokens("campaigns", Flux.defer(() -> commentary.explainCampaigns(preview)), campaigns),
         Flux.just(step("window", "started"), step("window", "completed")),
-        tokens("window", Flux.defer(() -> commentary.explainWindow(preview)), window),
+        tokens(
+            "window",
+            Flux.defer(() -> commentary.explainWindow(preview, referenceTime.getZone())),
+            window),
         Mono.fromCallable(
                 () ->
                     history.saveAnalysis(

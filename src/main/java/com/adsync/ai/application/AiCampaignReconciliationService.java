@@ -23,7 +23,6 @@ import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -121,10 +120,13 @@ public class AiCampaignReconciliationService {
 
     private Object modelEvidence(Step step, Object evidence) {
       return switch (step) {
-        case TARGET ->
-            new TargetEvidence(
-                target.name(), target.playTarget(), target.startAt(), target.endAt());
-        case DIFFERENCES -> modelDifferences();
+        case TARGET -> new CampaignReconciliationCommentary.Goal(target.playTarget());
+        case DIFFERENCES ->
+            new CampaignReconciliationCommentary.Comparison(
+                planned.planned(),
+                actual.completed(),
+                differences.size(),
+                planned.targetDevicesWithoutFullEvidence());
         case PLANNED, COMPLETED -> evidence;
       };
     }
@@ -235,24 +237,6 @@ public class AiCampaignReconciliationService {
       return differences;
     }
 
-    private Map<String, Object> modelDifferences() {
-      var rows =
-          differences.stream()
-              .limit(6)
-              .map(
-                  row ->
-                      new DeviceEvidence(
-                          row.name(),
-                          row.planned(),
-                          row.completed(),
-                          row.difference(),
-                          row.scheduleEvidenceFrom() != null
-                              && !row.scheduleEvidenceFrom().isAfter(window.from())))
-              .toList();
-      return Map.of(
-          "planned", planned, "actual", actual, "deviceCount", differences.size(), "devices", rows);
-    }
-
     private Update save() {
       var id = UUID.randomUUID();
       var facts = new Facts(target, planned, actual, differences);
@@ -261,9 +245,4 @@ public class AiCampaignReconciliationService {
       return new Update.Saved(id);
     }
   }
-
-  private record TargetEvidence(String name, String playTarget, Instant startAt, Instant endAt) {}
-
-  private record DeviceEvidence(
-      String name, long planned, long completed, long difference, boolean fullScheduleEvidence) {}
 }

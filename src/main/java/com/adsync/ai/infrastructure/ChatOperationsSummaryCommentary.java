@@ -1,63 +1,79 @@
 package com.adsync.ai.infrastructure;
 
+import com.adsync.ai.application.OperationsSummary.Facts;
 import com.adsync.ai.application.OperationsSummary.Step;
 import com.adsync.ai.application.OperationsSummaryCommentary;
-import com.adsync.common.error.AppException;
-import com.adsync.common.error.ErrorCode;
+import com.adsync.device.application.DeviceOperationsService.DeviceCounts;
+import com.adsync.device.application.DeviceOperationsService.PlaybackCounts;
+import com.adsync.device.application.DeviceOperationsService.ScheduleAckCounts;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
-import tools.jackson.databind.ObjectMapper;
 
 @Component
 @RequiredArgsConstructor
 class ChatOperationsSummaryCommentary implements OperationsSummaryCommentary {
-  private final ChatClient chatClient;
-  private final ObjectMapper json;
+  private static final String CHECK_DEVICES =
+      "Đối chiếu lần liên lạc gần nhất để kiểm tra kết nối.";
+  private static final String CHECK_ACK = "Xác nhận nhận lịch chỉ cho biết thiết bị đã nhận lịch.";
+  private static final String CHECK_LOGS = "Mở nhật ký phát để kiểm tra kết quả từng lượt.";
+  private final ReportAdvice advice;
 
   @Override
   public Flux<String> explain(Step step, Object facts, String note) {
-    String evidence = json.writeValueAsString(facts);
-    return chatClient
-        .prompt()
-        .system(
-            """
-            Viết 2–3 câu tiếng Việt bằng văn bản thuần để giải thích số liệu vận hành AdSync.
-            Chỉ dùng dữ liệu được cung cấp. Không suy đoán nguyên nhân, danh tính hoặc số liệu khác.
-            Nói rõ khi chưa có thiết bị, chưa có lệnh gửi lịch hoặc chưa ghi nhận lượt phát.
-            Số liệu thiết bị là trạng thái hiện tại; số liệu ACK và lượt phát bao phủ 24 giờ gần nhất.
-            Các trường trong acknowledgements đếm lệnh gửi lịch. acknowledged là số lệnh đã ACK,
-            không phải số thiết bị. ACK xác nhận đã nhận lịch, không chứng minh lịch đã phát.
-            Chỉ completed là số lượt hoàn tất. Thiếu nhật ký không chứng minh thiết bị không phát.
-            Nếu completed bằng recorded, chỉ kết luận rằng mọi lượt đã ghi nhận đều hoàn tất.
-            Số liệu không chứa thời lượng phát, thời điểm cụ thể hoặc thông tin về nhật ký chi tiết.
-            Ghi chú là yêu cầu về trọng tâm, không thay đổi phạm vi hay số liệu.
-            """)
-        .user(
-            user ->
-                user.text(
-                        """
-            Phần báo cáo: {section}
-            Số liệu: {evidence}
-            Ghi chú: {note}
-            """)
-                    .param("section", title(step))
-                    .param("evidence", evidence)
-                    .param("note", note.isEmpty() ? "Không có" : note))
-        .options(ChatOptions.builder().maxTokens(300))
-        .stream()
-        .content()
-        .onErrorMap(error -> new AppException(ErrorCode.AI_PROVIDER_UNAVAILABLE, error));
+    return switch (step) {
+      case DEVICES ->
+          advice.explain(
+              devices((DeviceCounts) facts),
+              note,
+              List.of(CHECK_DEVICES, "Trạng thái thiết bị phản ánh thời điểm lập báo cáo."));
+      case ACKNOWLEDGEMENTS ->
+          advice.explain(
+              acks((ScheduleAckCounts) facts),
+              note,
+              List.of(CHECK_ACK, "Mở chi tiết lệnh để kiểm tra thiết bị và thời điểm xác nhận."));
+      case PLAYBACK ->
+          advice.explain(
+              playback((PlaybackCounts) facts),
+              note,
+              List.of(
+                  CHECK_LOGS, "Thiết bị ngoại tuyến có thể gửi thêm nhật ký sau khi kết nối lại."));
+      case SUMMARY -> {
+        var all = (Facts) facts;
+        yield advice.explain(
+            String.join(
+                " ",
+                devices(all.devices()),
+                acks(all.acknowledgements()),
+                playback(all.playback())),
+            note,
+            List.of(CHECK_LOGS, CHECK_ACK, CHECK_DEVICES));
+      }
+    };
   }
 
-  private static String title(Step step) {
-    return switch (step) {
-      case DEVICES -> "Trạng thái thiết bị";
-      case ACKNOWLEDGEMENTS -> "Xác nhận nhận lịch";
-      case PLAYBACK -> "Lượt phát đã ghi nhận";
-      case SUMMARY -> "Các điểm đáng chú ý trong cả ba nhóm số liệu";
-    };
+  private static String devices(DeviceCounts counts) {
+    if (counts.total() == 0) return "Chưa có thiết bị.";
+    return "Hiện có %d/%d thiết bị trực tuyến và %d thiết bị ngoại tuyến."
+        .formatted(counts.online(), counts.total(), counts.offline());
+  }
+
+  private static String acks(ScheduleAckCounts counts) {
+    if (counts.total() == 0) return "Chưa có lệnh gửi lịch trong 24 giờ qua.";
+    return ("Trong 24 giờ qua, %d/%d lệnh gửi lịch đã được xác nhận, "
+            + "%d đang chờ, %d thất bại và %d hết hạn.")
+        .formatted(
+            counts.acknowledged(),
+            counts.total(),
+            counts.awaitingAck(),
+            counts.failed(),
+            counts.expired());
+  }
+
+  private static String playback(PlaybackCounts counts) {
+    if (counts.recorded() == 0) return "Chưa ghi nhận lượt phát trong 24 giờ qua.";
+    return "Trong 24 giờ qua, %d/%d lượt phát ghi nhận từ %d thiết bị đã hoàn tất."
+        .formatted(counts.completed(), counts.recorded(), counts.reportingDevices());
   }
 }

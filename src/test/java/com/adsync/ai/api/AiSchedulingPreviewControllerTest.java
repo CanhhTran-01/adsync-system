@@ -90,7 +90,8 @@ class AiSchedulingPreviewControllerTest {
             null);
     when(previews.preview(eq(user), eq(TEXT), any(ZonedDateTime.class))).thenReturn(preview);
     when(commentary.explainCampaigns(preview)).thenReturn(Flux.just("Hai ", "chiến dịch."));
-    when(commentary.explainWindow(preview)).thenReturn(Flux.just("Cần giờ kết thúc."));
+    when(commentary.explainWindow(preview, ZoneId.of(TIME_ZONE)))
+        .thenReturn(Flux.just("Cần giờ kết thúc."));
     var sessionId = UUID.randomUUID();
     when(history.saveAnalysis(eq(user), any(Instant.class), any(Analysis.class)))
         .thenReturn(sessionId);
