@@ -65,6 +65,47 @@ class ChatScheduleRequestParserTest {
   }
 
   @Test
+  void resolvesAnExplicitLocalWindowWhenTheModelOmitsBothTimes() {
+    respond(
+        """
+        {"campaignNames":["Tết Vui"]}
+        """);
+
+    var result = parser.parse("Xếp lịch chiến dịch Tết Vui ngày mai từ 8h đến 10h", REFERENCE);
+
+    assertThat(result.campaignNames()).containsExactly("Tết Vui");
+    assertThat(result.startAt()).isEqualTo(Instant.parse("2026-12-19T01:00:00Z"));
+    assertThat(result.endAt()).isEqualTo(Instant.parse("2026-12-19T03:00:00Z"));
+  }
+
+  @Test
+  void usesTheTypedClockAndDateWhenTheModelChangesThem() {
+    respond(
+        """
+        {"campaignNames":["Tết"],"startAt":"TOMORROW 08:00","endAt":"TOMORROW 10:00",
+         "startTimeText":"8h30","endTimeText":"10:15"}
+        """);
+    var result = parser.parse("Xếp lịch Tết hôm nay từ 8h30 tới 10:15.", REFERENCE);
+    assertThat(result.startAt()).isEqualTo(Instant.parse("2026-12-18T01:30:00Z"));
+    assertThat(result.endAt()).isEqualTo(Instant.parse("2026-12-18T03:15:00Z"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "hôm nay từ 7h đến 9h và ngày mai từ 8h đến 10h",
+        "ngày mai từ 8h đến 10h UTC-8",
+        "ngày mai từ 10h đến 8h",
+        "ngày mai từ 8h đến 25h"
+      })
+  void neverInfersOneLocalWindowFromAmbiguousOrInvalidTimes(String text) {
+    respond("{}");
+    var result = parser.parse("Xếp lịch Tết " + text, REFERENCE);
+    assertThat(result.startAt()).isNull();
+    assertThat(result.endAt()).isNull();
+  }
+
+  @Test
   void usesTheDateAtAnExplicitOffsetForARelativeTime() {
     respond(
         """

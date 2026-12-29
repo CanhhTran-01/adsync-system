@@ -45,6 +45,18 @@ class ChatScheduleRequestParser implements ScheduleRequestParser {
       Nếu có nhiều khung giờ, để trống cả hai mốc.
       """;
   private static final Pattern RELATIVE_TIME = Pattern.compile("(?i)(TODAY|TOMORROW) (.+)");
+  private static final String CLOCK = "((?:[01]?\\d|2[0-3])(?:h(?:[0-5]\\d)?|:[0-5]\\d))";
+  private static final DateTimeFormatter LOCAL_CLOCK =
+      DateTimeFormatter.ofPattern("H:mm", Locale.ROOT);
+  private static final Pattern LOCAL_WINDOW =
+      Pattern.compile(
+          "\\b(hôm nay|ngày mai)\\s+từ\\s+"
+              + CLOCK
+              + "\\s+(?:đến|tới)\\s+"
+              + CLOCK
+              + "[.!?]?\\s*$");
+  private static final Pattern OTHER_TIME =
+      Pattern.compile("\\b(?:hôm nay|ngày mai|utc|gmt|\\d{1,2}[h:/])");
 
   private final ChatClient chatClient;
 
@@ -56,8 +68,18 @@ class ChatScheduleRequestParser implements ScheduleRequestParser {
     var fields = extract(request, referenceTime);
     var requestText = request.toLowerCase(Locale.ROOT);
     var campaignNames = mentionedCampaigns(requestText, fields.campaignNames());
-    var start = parseInstant(fields.startAt(), fields.startTimeText(), requestText, referenceTime);
-    var end = parseInstant(fields.endAt(), fields.endTimeText(), requestText, referenceTime);
+    Instant start;
+    Instant end;
+    // Đọc trực tiếp một khung giờ địa phương rõ ràng dù mô hình bỏ sót hoặc đổi giờ.
+    var window = LOCAL_WINDOW.matcher(requestText);
+    if (window.find() && !OTHER_TIME.matcher(requestText.substring(0, window.start())).find()) {
+      int days = window.group(1).equals("ngày mai") ? 1 : 0;
+      start = localInstant(clock(window.group(2)), days, referenceTime);
+      end = localInstant(clock(window.group(3)), days, referenceTime);
+    } else {
+      start = parseInstant(fields.startAt(), fields.startTimeText(), requestText, referenceTime);
+      end = parseInstant(fields.endAt(), fields.endTimeText(), requestText, referenceTime);
+    }
     // Yêu cầu xác nhận lại cả hai mốc khi giờ kết thúc bằng hoặc trước giờ bắt đầu.
     if (start != null && end != null && !end.isAfter(start)) {
       return new Interpretation(campaignNames, null, null);
@@ -133,7 +155,16 @@ class ChatScheduleRequestParser implements ScheduleRequestParser {
       var date = referenceTime.withZoneSameInstant(offsetTime.getOffset()).toLocalDate();
       return offsetTime.atDate(date.plusDays(days)).toInstant();
     }
-    var local = referenceTime.toLocalDate().plusDays(days).atTime((LocalTime) time);
+    return localInstant((LocalTime) time, days, referenceTime);
+  }
+
+  private static LocalTime clock(String text) {
+    var normalized = text.replace('h', ':');
+    return LocalTime.parse(normalized.endsWith(":") ? normalized + "00" : normalized, LOCAL_CLOCK);
+  }
+
+  private static Instant localInstant(LocalTime time, int days, ZonedDateTime referenceTime) {
+    var local = referenceTime.toLocalDate().plusDays(days).atTime(time);
     // Giờ chuyển mùa có thể không tồn tại hoặc ứng với hai độ lệch múi giờ.
     var offsets = referenceTime.getZone().getRules().getValidOffsets(local);
     return offsets.size() == 1 ? local.toInstant(offsets.getFirst()) : null;
