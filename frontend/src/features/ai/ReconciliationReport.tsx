@@ -41,7 +41,7 @@ export function ReconciliationReport({ view, busy, failure, onRetry }: {
       <time dateTime={window.to}>{formatAiReportTime(window.to)}</time>
     </p> : busy && <PanelSkeleton label="Đang mở báo cáo đối soát" lines={1} />}
     {view.input.note && <AiRequest label="Ghi chú" text={view.input.note} />}
-    {window && <AiReportSteps busy={busy} restored={view.restored ? reconciliationSteps.length : 0}
+    {window && <AiReportSteps busy={busy}
       after={<AiSaveStatus saved={Boolean(view.id)} saving={view.saving && busy} restored={view.restored} />}
       steps={reconciliationSteps.map((step) => {
       const metric = stepMetric(step, view.facts);

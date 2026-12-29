@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Dialog } from "../../components/Dialog";
 
@@ -13,45 +13,25 @@ type ReportStep = {
   details?: () => ReactNode;
 };
 
-const minimumProgressTime = 2000;
-
-export function AiReportSteps({ steps, busy, restored = 0, after }: {
+export function AiReportSteps({ steps, busy, after }: {
   steps: ReportStep[];
   busy: boolean;
-  restored?: number;
   after?: ReactNode;
 }) {
-  const [shown, setShown] = useState(0);
-  const markShown = useCallback((index: number) => setShown((value) => Math.max(value, index + 1)), []);
+  // Backend gửi các bước theo thứ tự. Hiển thị lời bình ngay khi từng phần đến qua SSE.
   const active = steps.filter((step) => step.status);
-  const completed = Math.max(shown, restored);
   return <>
     <ol className="ai-step-list" aria-label="Các bước xử lý">
-      {active.slice(0, completed + 1).map((step, index) => <AiReportStep key={step.id} step={step}
-        index={index} busy={busy} shown={index < completed} onShown={markShown} />)}
+      {active.map((step) => <AiReportStep key={step.id} step={step} busy={busy} />)}
     </ol>
-    {completed >= active.length && after}
+    {active.every((step) => step.status === "completed") && after}
   </>;
 }
 
-function AiReportStep({ step, index, busy, shown, onShown }: {
-  step: ReportStep;
-  index: number;
-  busy: boolean;
-  shown: boolean;
-  onShown: (index: number) => void;
-}) {
-  const [startedAt] = useState(() => performance.now());
+function AiReportStep({ step, busy }: { step: ReportStep; busy: boolean }) {
   const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (step.status !== "completed" || shown) return;
-    const remaining = Math.max(0, minimumProgressTime - (performance.now() - startedAt));
-    const timer = window.setTimeout(() => onShown(index), remaining);
-    return () => window.clearTimeout(timer);
-  }, [step.status, shown, startedAt, index, onShown]);
-
-  const completed = step.status === "completed" && shown;
-  const processing = !completed && (busy || step.status === "completed");
+  const completed = step.status === "completed";
+  const processing = !completed && busy;
   return <li className="ai-step">
     <div className="ai-step-status">
       <span role="status">
@@ -64,7 +44,7 @@ function AiReportStep({ step, index, busy, shown, onShown }: {
         {step.metric ?? "Chi tiết"} <span aria-hidden="true">↗</span>
       </button>}
     </div>
-    {completed && step.explanation && <p className="ai-step-commentary ai-full-text">{step.explanation}</p>}
+    {step.explanation && <p className="ai-step-commentary ai-full-text">{step.explanation}</p>}
     {open && step.details && <Dialog title={step.title} wide onDismiss={() => setOpen(false)}>
       <div className="ai-result-details">{step.details()}</div>
     </Dialog>}
@@ -83,7 +63,7 @@ function AiSaveProgress({ saved, restored }: { saved: boolean; restored: boolean
   const [elapsed, setElapsed] = useState(false);
   useEffect(() => {
     if (restored) return;
-    const timer = window.setTimeout(() => setElapsed(true), minimumProgressTime);
+    const timer = window.setTimeout(() => setElapsed(true), 2000);
     return () => window.clearTimeout(timer);
   }, [restored]);
 

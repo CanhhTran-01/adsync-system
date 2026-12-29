@@ -42,7 +42,7 @@ export function OperationsSummaryReport({ view, busy, failure, retry }: {
       <time dateTime={view.window.to}>{formatAiReportTime(view.window.to)}</time>
     </p> : busy && <PanelSkeleton label="Đang mở báo cáo vận hành" lines={1} />}
     {view.note && <AiRequest key={view.note} label="Ghi chú" text={view.note} />}
-    {view.window && <AiReportSteps busy={busy} restored={view.restored ? summarySteps.length : 0}
+    {view.window && <AiReportSteps busy={busy}
       after={<AiSaveStatus saved={Boolean(view.id)} saving={view.saving && busy} restored={view.restored} />}
       steps={summarySteps.map((step) => {
       const metric = stepMetric(step, view.facts);

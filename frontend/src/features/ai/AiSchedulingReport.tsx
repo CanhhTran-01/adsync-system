@@ -40,7 +40,7 @@ export function AiSchedulingReport({ view, busy, onConfirm, onOpenDraft, onResum
   </>;
   return <>
     <AiRequest key={view.request} label="Yêu cầu lập lịch" text={view.request} />
-    <AiReportSteps busy={busy} restored={view.restored} after={actions} steps={[
+    <AiReportSteps busy={busy} after={actions} steps={[
       { id: "campaigns", title: "Chiến dịch", started: "Đang đối chiếu chiến dịch…", completed: "Đã đối chiếu chiến dịch",
         status: steps.campaigns?.status, explanation: steps.campaigns?.text, metric: "Chiến dịch",
         details: preview ? () => <CampaignMatches preview={preview} /> : undefined },
