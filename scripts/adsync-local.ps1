@@ -27,7 +27,7 @@ $apps = [ordered]@{
     }
     Qemu = @{
         Exe = "$localDir\qemu\bin\qemu-system-xtensa.exe"; Port = 15555; Dir = $root
-        Arguments = '-display none -monitor none -serial tcp:127.0.0.1:15555,server=on,wait=on ' +
+        Arguments = '-display none -monitor none -serial tcp:127.0.0.1:15555,server=on,wait=on,nodelay=on ' +
             "-machine esp32s3 -nic none -drive `"file=$localDir\flash.bin,if=mtd,format=raw`""
     }
     Viewer = @{
