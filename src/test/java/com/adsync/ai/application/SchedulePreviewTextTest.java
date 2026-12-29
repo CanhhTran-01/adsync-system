@@ -24,8 +24,10 @@ class SchedulePreviewTextTest {
     assertThat(commentary.explainCampaigns(preview).blockFirst())
         .isEqualTo("Đã khớp 1/1 chiến dịch.");
     assertThat(commentary.explainWindow(preview, ZoneId.of("Asia/Ho_Chi_Minh")).blockFirst())
-        .contains("00:00:00 30/12/2026", "01:00:00 30/12/2026")
+        .contains("00:00:00 30/12/2026", "01:00:00 30/12/2026", "giờ Việt Nam")
         .doesNotContain("UTC", "thiếu");
+    assertThat(commentary.explainWindow(preview, ZoneId.of("Asia/Saigon")).blockFirst())
+        .contains("00:00:00 30/12/2026", "giờ Việt Nam");
     assertThat(commentary.explainWindow(preview, ZoneId.of("America/New_York")).blockFirst())
         .contains("12:00:00 29/12/2026");
   }

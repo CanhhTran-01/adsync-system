@@ -57,6 +57,8 @@ Do not create a microservices architecture for the MVP.
 
 `ScheduleRequestParser` interprets the user's text using a reference time in the caller's time zone. When a request ends with one explicit local window such as “ngày mai từ 8h đến 10h”, Spring Boot reads the day and both clocks directly from the request. For other expressions it checks the time phrases supplied by the model against the user's text. The parser verifies proposed campaign names, normalizes timestamps to UTC, and leaves missing or unclear time bounds open for clarification. The resulting names and times are proposals for account-scoped campaign resolution and user confirmation.
 
+Web, desktop and mobile use `Asia/Ho_Chi_Minh` for form input, AI requests, displayed times and day boundaries. The preview labels both this zone and its `Asia/Saigon` alias as “giờ Việt Nam”. API timestamps and device commands still represent UTC instants.
+
 `AiSchedulingPreviewService` checks for a signed-in `USER` before interpreting the request. It resolves the extracted names through `CampaignService.matchOwnedNames`, which queries only campaigns owned by that user. Matching ignores case and preserves accents. Each name returns a unique match, no match, or multiple candidates with their campaign validity windows. An unresolved name, a missing campaign name, or a missing time bound requires clarification before confirmation.
 
 The [scheduling preview endpoint](API_SPECIFICATION.md#91-ai-scheduling-preview) streams step status, the validated preview data, and short explanations of the campaign matches and proposed window. It saves the analysis in an account-scoped session so the web client can resume at the confirmation dialog.

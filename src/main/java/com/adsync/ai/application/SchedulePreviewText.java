@@ -36,6 +36,11 @@ class SchedulePreviewText implements SchedulePreviewCommentary {
         preview.startAt() == null || preview.endAt() == null
             ? " Hãy bổ sung thời gian còn thiếu."
             : "";
-    return Flux.just("Bắt đầu %s, kết thúc %s (%s).%s".formatted(start, end, zone, hint));
+    String label =
+        switch (zone.getId()) {
+          case "Asia/Ho_Chi_Minh", "Asia/Saigon" -> "giờ Việt Nam";
+          default -> zone.getId();
+        };
+    return Flux.just("Bắt đầu %s, kết thúc %s (%s).%s".formatted(start, end, label, hint));
   }
 }
