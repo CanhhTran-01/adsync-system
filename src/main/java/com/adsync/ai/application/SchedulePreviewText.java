@@ -14,7 +14,8 @@ class SchedulePreviewText implements SchedulePreviewCommentary {
   @Override
   public Flux<String> explainCampaigns(Preview preview) {
     if (preview.campaigns().isEmpty()) {
-      return Flux.just("Chưa xác định được chiến dịch. Hãy chọn chiến dịch cần xếp lịch.");
+      return CommentaryText.stream(
+          "Chưa xác định được chiến dịch. Hãy chọn chiến dịch cần xếp lịch.");
     }
     var matches = preview.campaigns();
     long found = matches.stream().filter(m -> m.status() == MatchStatus.MATCHED).count();
@@ -23,7 +24,7 @@ class SchedulePreviewText implements SchedulePreviewCommentary {
     if (ambiguous > 0) text += " Có %d tên trùng, hãy chọn đúng chiến dịch.".formatted(ambiguous);
     long missing = matches.size() - found - ambiguous;
     if (missing > 0) text += " Không tìm thấy %d tên, hãy kiểm tra lại.".formatted(missing);
-    return Flux.just(text);
+    return CommentaryText.stream(text);
   }
 
   @Override
@@ -41,6 +42,7 @@ class SchedulePreviewText implements SchedulePreviewCommentary {
           case "Asia/Ho_Chi_Minh", "Asia/Saigon" -> "giờ Việt Nam";
           default -> zone.getId();
         };
-    return Flux.just("Bắt đầu %s, kết thúc %s (%s).%s".formatted(start, end, label, hint));
+    return CommentaryText.stream(
+        "Bắt đầu %s, kết thúc %s (%s).%s".formatted(start, end, label, hint));
   }
 }

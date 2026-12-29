@@ -282,6 +282,8 @@ Apply the account's permissions before reading workflow data. Spring Boot valida
 
 Send `Accept: text/event-stream, application/json`. A valid request opens a `200 OK` SSE response. Each named event carries a JSON object in `data`. The server sends comment-only keep-alives while waiting for model output. The stream closes after `done` or `error` and has a 15-minute total timeout.
 
+Across all AI workflows, append each `token.text` fragment as it arrives, preserving spaces exactly. Spring sends formatted facts in short fragments and forwards validated model commentary incrementally. A fragment can contain just part of a word. The saved explanation is the concatenation of the fragments for that step.
+
 | Event | Data | Client behavior |
 | --- | --- | --- |
 | `step` | `step` (`campaigns` or `window`) and `status` (`started` or `completed`) | Update the relevant step indicator. The first event is sent before the model call. |

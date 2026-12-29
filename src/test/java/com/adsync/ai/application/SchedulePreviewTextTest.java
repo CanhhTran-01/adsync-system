@@ -10,6 +10,7 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import reactor.core.publisher.Flux;
 
 class SchedulePreviewTextTest {
   private final SchedulePreviewText commentary = new SchedulePreviewText();
@@ -21,22 +22,28 @@ class SchedulePreviewTextTest {
     var preview =
         new Preview(
             List.of(new NameMatch("Tết", List.of(candidate))), START, START.plusSeconds(3600));
-    assertThat(commentary.explainCampaigns(preview).blockFirst())
+    assertThat(joinFragments(commentary.explainCampaigns(preview)))
         .isEqualTo("Đã khớp 1/1 chiến dịch.");
-    assertThat(commentary.explainWindow(preview, ZoneId.of("Asia/Ho_Chi_Minh")).blockFirst())
+    assertThat(joinFragments(commentary.explainWindow(preview, ZoneId.of("Asia/Ho_Chi_Minh"))))
         .contains("00:00:00 30/12/2026", "01:00:00 30/12/2026", "giờ Việt Nam")
         .doesNotContain("UTC", "thiếu");
-    assertThat(commentary.explainWindow(preview, ZoneId.of("Asia/Saigon")).blockFirst())
+    assertThat(joinFragments(commentary.explainWindow(preview, ZoneId.of("Asia/Saigon"))))
         .contains("00:00:00 30/12/2026", "giờ Việt Nam");
-    assertThat(commentary.explainWindow(preview, ZoneId.of("America/New_York")).blockFirst())
+    assertThat(joinFragments(commentary.explainWindow(preview, ZoneId.of("America/New_York"))))
         .contains("12:00:00 29/12/2026");
   }
 
   @Test
   void asksToCompleteOnlyTheMissingBound() {
     var preview = new Preview(List.of(), START, null);
-    assertThat(commentary.explainWindow(preview, ZoneId.of("Asia/Ho_Chi_Minh")).blockFirst())
+    assertThat(joinFragments(commentary.explainWindow(preview, ZoneId.of("Asia/Ho_Chi_Minh"))))
         .contains("kết thúc chưa có", "bổ sung");
-    assertThat(commentary.explainCampaigns(preview).blockFirst()).contains("Chưa xác định");
+    assertThat(joinFragments(commentary.explainCampaigns(preview))).contains("Chưa xác định");
+  }
+
+  private static String joinFragments(Flux<String> stream) {
+    var fragments = stream.collectList().block();
+    assertThat(fragments).hasSizeGreaterThan(1).doesNotContain("");
+    return String.join("", fragments);
   }
 }
