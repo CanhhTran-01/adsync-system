@@ -64,9 +64,10 @@ function Start-AdSyncMobile($StopSignal) {
     Initialize-AdSyncMobile $root
     if ($StopSignal.WaitOne(0)) { return }
 
-    # Chỉ chuyển tiếp API. Không chạy thêm dashboard hoặc trình theo dõi mã nguồn của Vite.
-    $proxy = "import {preview} from 'vite'; await preview({configFile:false,envDir:false,appType:'custom'," +
-        "root:'../scripts',preview:{host:'$ip',port:5181,strictPort:true,proxy:{'/api/':'http://127.0.0.1:8083'}}})"
+    # Dùng chung địa chỉ LAN cho API, WebSocket MQTT và tệp đã ký của Player.
+    $proxy = "import {preview} from 'vite'; import {mobileProxy} from '../scripts/mobile-proxy.mjs';" +
+        "await preview({configFile:false,envDir:false,appType:'custom',root:'../scripts'," +
+        "preview:{host:'$ip',port:5181,strictPort:true,proxy:mobileProxy()}})"
     $env:REACT_NATIVE_PACKAGER_HOSTNAME = $ip
     $env:EXPO_PUBLIC_API_URL = "http://${ip}:5181"
     $vite = $expo = $null

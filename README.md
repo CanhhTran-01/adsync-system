@@ -34,8 +34,11 @@ Use the `MINIO_ROOT_USER` and `MINIO_ROOT_PASSWORD` values from `.env` to sign i
 Use Node.js 24, a compatible Expo Go for SDK 58, and the backend setup above. The separate React Native checkout must be in `React-Native-Nhung\` beside `frontend\`. If dependencies are missing, run `npm.cmd ci` in each of those two directories.
 
 1. Connect the PC and phone to the same trusted Wi-Fi. Double-click `start-mobile.bat` in the repository root. It reuses the AdSync API on `127.0.0.1:8083` or starts Docker Compose and Spring Boot. The web dashboard and ESP32 emulator are optional.
-2. Keep the terminal open and scan the QR code with Expo Go. The launcher sets the API address to `http://<Wi-Fi IPv4>:5181` and starts Expo on port `8082`. If the phone remembers a previous server, enter the printed address under **Địa chỉ máy chủ**. Only API traffic is proxied to Spring Boot.
-3. Double-click `stop-mobile.bat` to stop this launcher's Vite and Expo processes. Restart Mobile after switching Wi-Fi. To also stop the shared local backend, web dashboard, emulator and Compose services, use `stop-adsync.bat` when you are finished with them.
+2. Keep the terminal open and scan the QR code with Expo Go. The launcher sets the API address to `http://<Wi-Fi IPv4>:5181` and starts Expo on port `8082`. If the phone remembers a previous server, enter the printed address under **Địa chỉ máy chủ**.
+3. Sign in with the same **AdSync** account as the dashboard. An administrator sees the device inventory, media and operational reports. A user sees their assigned devices, content, campaigns and schedules. Refresh the tab after making changes on another client.
+4. Double-click `stop-mobile.bat` to stop this launcher's Vite and Expo processes. Restart Mobile after switching Wi-Fi. To also stop the shared local backend, web dashboard, emulator and Compose services, use `stop-adsync.bat` when you are finished with them.
+
+To use the phone as a playback device, assign a separate device to a user and enter its device token under **Khác → Ghép nối thiết bị**. Keep the Player screen open. Issuing a replacement token invalidates the existing one. The shared Vite proxy forwards `/api/` to Spring Boot, `/mqtt` to the Mosquitto WebSocket port and signed GET requests for `/adsync-media/originals/` to MinIO. Keep Docker ports on loopback. The proxy reads `MQTT_WS_PORT` and `MINIO_API_PORT` from the root `.env`. Use this HTTP/WS setup only on a trusted development network.
 
 ## Sign in to the backend
 

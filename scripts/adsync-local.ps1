@@ -10,8 +10,9 @@ $jar = Join-Path $root 'target\adsync-system-0.0.1-SNAPSHOT.jar'
 $java = if ($env:JAVA_HOME) { "$env:JAVA_HOME\bin\java.exe" } else { 'java.exe' }
 
 # Expo Web dùng cùng origin với /api để trình duyệt không cần cấu hình CORS riêng.
-$preview = "import {preview} from 'vite'; const app=await preview({configFile:false,root:process.argv[1]," +
-    "preview:{host:'127.0.0.1',port:8081,strictPort:true,proxy:{'/api':'http://127.0.0.1:8083'}}}); app.printUrls()"
+$preview = "import {preview} from 'vite'; import {mobileProxy} from '../scripts/mobile-proxy.mjs';" +
+    "const app=await preview({configFile:false,root:process.argv[1]," +
+    "preview:{host:'127.0.0.1',port:8081,strictPort:true,proxy:mobileProxy()}}); app.printUrls()"
 $apps = [ordered]@{
     Backend = @{
         Exe = $java; Port = 8083; Dir = $root
