@@ -90,18 +90,19 @@ class ChatScheduleRequestParser implements ScheduleRequestParser {
   private ModelFields extract(String request, ZonedDateTime referenceTime) {
     var system = SYSTEM_PROMPT.formatted(referenceTime.toOffsetDateTime(), referenceTime.getZone());
     try {
-      var fields =
-          chatClient
-              .prompt()
-              .system(system)
-              .messages(new UserMessage(request))
-              .call()
-              .entity(ModelFields.class);
+      var fields = readFields(request, system);
+      // Chỉ thử lại một lần khi JSON không đọc được, trước khi lưu phiên hoặc tạo lịch.
+      if (fields == null) {
+        fields =
+            readFields(
+                request,
+                system + "\nChỉ xuất đúng một đối tượng JSON theo mẫu, không kèm lời giải thích.");
+      }
       if (fields == null) {
         throw new AppException(ErrorCode.AI_INVALID_RESPONSE);
       }
       return fields;
-    } catch (JacksonException | ContentFilteredException exception) {
+    } catch (ContentFilteredException exception) {
       throw new AppException(ErrorCode.AI_INVALID_RESPONSE);
     } catch (RestClientException
         | TransientAiException
@@ -109,6 +110,19 @@ class ChatScheduleRequestParser implements ScheduleRequestParser {
         | ApiException
         | GenAiIOException exception) {
       throw new AppException(ErrorCode.AI_PROVIDER_UNAVAILABLE, exception);
+    }
+  }
+
+  private ModelFields readFields(String request, String system) {
+    try {
+      return chatClient
+          .prompt()
+          .system(system)
+          .messages(new UserMessage(request))
+          .call()
+          .entity(ModelFields.class);
+    } catch (JacksonException invalidJson) {
+      return null;
     }
   }
 

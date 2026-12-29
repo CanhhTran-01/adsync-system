@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -182,6 +183,18 @@ class ChatScheduleRequestParserTest {
     assertThat(interpretation.endAt()).isNull();
   }
 
+  @Test
+  void recoversFromOneMalformedResponseBeforeCreatingThePreview() {
+    when(model.getOptions()).thenReturn(ChatOptions.builder().build());
+    when(model.call(any(Prompt.class)))
+        .thenReturn(reply("không phải JSON"), reply("{\"campaignNames\":[\"Tết Vui\"]}"));
+
+    var result = parser.parse("Xếp lịch chiến dịch Tết Vui ngày mai từ 8h đến 10h", REFERENCE);
+    assertThat(result.campaignNames()).containsExactly("Tết Vui");
+    assertThat(result.startAt()).isEqualTo(Instant.parse("2026-12-19T01:00:00Z"));
+    verify(model, times(2)).call(any(Prompt.class));
+  }
+
   @ParameterizedTest
   @ValueSource(strings = {"không phải JSON", "null"})
   void reportsUnusableModelOutput(String text) {
@@ -192,6 +205,7 @@ class ChatScheduleRequestParserTest {
             AppException.class,
             exception ->
                 assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.AI_INVALID_RESPONSE));
+    verify(model, times(2)).call(any(Prompt.class));
   }
 
   @ParameterizedTest
@@ -226,7 +240,10 @@ class ChatScheduleRequestParserTest {
 
   private void respond(String text) {
     when(model.getOptions()).thenReturn(ChatOptions.builder().build());
-    when(model.call(any(Prompt.class)))
-        .thenReturn(new ChatResponse(List.of(new Generation(new AssistantMessage(text)))));
+    when(model.call(any(Prompt.class))).thenReturn(reply(text));
+  }
+
+  private static ChatResponse reply(String text) {
+    return new ChatResponse(List.of(new Generation(new AssistantMessage(text))));
   }
 }
