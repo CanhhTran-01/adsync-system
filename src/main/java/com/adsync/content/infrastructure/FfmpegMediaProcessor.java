@@ -103,7 +103,7 @@ class FfmpegMediaProcessor implements MediaProcessor {
       throw new AppException(ErrorCode.INVALID_MEDIA);
     }
     int fps = (header[17] - '0') * 10 + header[18] - '0';
-    if (fps < 1 || fps > 30) throw new AppException(ErrorCode.INVALID_MEDIA);
+    if (fps < 1 || fps > 60) throw new AppException(ErrorCode.INVALID_MEDIA);
     return fps;
   }
 

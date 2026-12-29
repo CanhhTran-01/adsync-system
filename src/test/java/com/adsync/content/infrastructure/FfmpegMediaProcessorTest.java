@@ -32,7 +32,18 @@ class FfmpegMediaProcessorTest {
   }
 
   @ParameterizedTest
-  @CsvSource({"01,3,3", "10,565,57", "20,1131,57", "24,1357,57", "30,1696,57", "30,1680,56"})
+  @CsvSource({
+    "01,3,3",
+    "10,565,57",
+    "20,1131,57",
+    "24,1357,57",
+    "30,1696,57",
+    "30,1680,56",
+    "31,62,2",
+    "50,150,3",
+    "60,360,6",
+    "60,361,7"
+  })
   void readsTheFrameRateOfTheFirstJpegAndRoundsDurationUp(String rate, int frames, int seconds) {
     var header =
         ("\377\330\377\376\000\017ADSYNC-FPS=" + rate).getBytes(StandardCharsets.ISO_8859_1);
@@ -46,7 +57,7 @@ class FfmpegMediaProcessorTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"00", "31", "3x", "-1", "3", ""})
+  @ValueSource(strings = {"00", "61", "99", "3x", "-1", "3", ""})
   void rejectsInvalidAdsyncRateMarkers(String rate) {
     var header =
         ("\377\330\377\376\000\017ADSYNC-FPS=" + rate).getBytes(StandardCharsets.ISO_8859_1);

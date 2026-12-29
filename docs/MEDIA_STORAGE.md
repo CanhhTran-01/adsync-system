@@ -56,7 +56,7 @@ The backend processes media synchronously. The default limits are 50 MB per file
 
 Raw MJPEG for ESP32 consists of consecutive baseline JPEG frames and ends with the JPEG end marker `FF D9`. The backend checks this marker during staging. FFprobe must report the MJPEG Baseline profile, at least two decoded frames and an equal packet count. Store the original bytes as `video/mjpeg` and generate a separate JPEG thumbnail from the first frame.
 
-The AdSync converter inserts a JPEG COM segment immediately after the first SOI marker. The first 19 bytes are `FF D8 FF FE 00 0F` followed by ASCII `ADSYNC-FPS=30` for 30 fps. Use exactly two decimal digits from `01` through `30`. The backend and firmware reject malformed AdSync rates and assume 10 fps for untagged streams. The backend divides the decoded frame count by this rate and rounds up to whole seconds. Regenerate clips from the original video to increase motion detail. Changing the tag alone changes playback speed.
+The AdSync converter inserts a JPEG COM segment immediately after the first SOI marker. The first 19 bytes are `FF D8 FF FE 00 0F` followed by ASCII `ADSYNC-FPS=30` for 30 fps. Use exactly two decimal digits from `01` through `60`. The backend and firmware reject malformed AdSync rates and assume 10 fps for untagged streams. The backend divides the decoded frame count by this rate and rounds up to whole seconds. Regenerate clips from the original video to increase motion detail. Changing the tag alone changes playback speed.
 
 ### Validation
 
