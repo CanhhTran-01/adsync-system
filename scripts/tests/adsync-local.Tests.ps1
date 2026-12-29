@@ -1,5 +1,13 @@
 ﻿. "$PSScriptRoot\..\adsync-local.ps1" StartBackend
 
+Describe 'Mạng QEMU của ESP32' {
+    It 'dùng OpenEth với PSRAM và giữ cổng hiển thị trên máy này' {
+        $apps.Qemu.Arguments | Should Match '-m 8M -nic user,model=open_eth'
+        $apps.Qemu.Arguments | Should Match '-serial tcp:127\.0\.0\.1:15555,server=on,wait=on,nodelay=on'
+        $apps.Viewer.Arguments | Should Match '--tcp 127\.0\.0\.1:15555'
+    }
+}
+
 Describe 'Backend dùng chung của web, desktop và điện thoại' {
     Mock Test-AdSyncBackendPort { $true }
     Mock Test-AdSyncApi { $true }
