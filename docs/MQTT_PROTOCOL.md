@@ -234,6 +234,7 @@ Rules:
 2. Reuse the same `commandId` for retries.
 3. Device records processed command IDs and does not repeat a completed side effect.
 4. Backend retries only retryable failures/timeouts, with a bounded attempt count and backoff.
+   For manual `PLAY`, send at most three times, waiting 10 seconds and then 20 seconds between attempts. After the last send, keep accepting the final ACK until the original 120-second expiry so a slow media transfer can finish. The same command ID is used throughout.
 5. Expired commands are not executed.
 6. A late ACK is recorded safely but must not move an already terminal command into an invalid state.
 7. A duplicate ACK is harmless.

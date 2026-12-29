@@ -70,6 +70,21 @@ class DeviceCommandEntityTest {
   }
 
   @Test
+  void keepsTheLastPlayAttemptOpenForSlowDownloadsUntilExpiry() {
+    entity.claim(now);
+    assertThat(entity).extracting("nextAttemptAt").isEqualTo(now.plusSeconds(10));
+    entity.claim(now.plusSeconds(10));
+    assertThat(entity).extracting("nextAttemptAt").isEqualTo(now.plusSeconds(30));
+    entity.claim(now.plusSeconds(30));
+    entity.recordSent(3, now.plusSeconds(30));
+    assertThat(entity).extracting("nextAttemptAt").isEqualTo(queued.expiresAt());
+
+    entity.acknowledge(AckStatus.SUCCEEDED, now.plusSeconds(75));
+    assertThat(entity.toDomain().attemptCount()).isEqualTo(3);
+    assertThat(entity.toDomain().status()).isEqualTo(CommandStatus.ACKNOWLEDGED);
+  }
+
+  @Test
   void preservesTheExistingPlayPayloadFormat() throws JsonProcessingException {
     var json = new JsonMapper();
     var play = (Play) queued.payload();

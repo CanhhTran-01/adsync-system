@@ -84,7 +84,11 @@ class DeviceCommandEntity {
   void claim(Instant now) {
     // Giãn thời gian giữa các lần gửi để chờ ACK của thiết bị.
     attemptCount++;
-    nextAttemptAt = now.plusSeconds(10L * attemptCount);
+    // Sau lần gửi PLAY cuối, thiết bị có thể vẫn đang tải và kiểm tra video.
+    nextAttemptAt =
+        commandType == CommandType.PLAY && attemptCount == MAX_ATTEMPTS
+            ? expiresAt
+            : now.plusSeconds(10L * attemptCount);
     updatedAt = now;
   }
 
