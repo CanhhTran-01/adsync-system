@@ -7,9 +7,11 @@ import com.adsync.common.error.AppException;
 import com.adsync.common.error.ErrorCode;
 import com.adsync.content.domain.MediaAsset.Metadata;
 import com.adsync.content.domain.MediaFormat;
+import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class FfmpegMediaProcessorTest {
   @Test
@@ -27,6 +29,40 @@ class FfmpegMediaProcessorTest {
             MediaFormat.MP4,
             "size=1200\ncodec_name=h264\nwidth=320\nheight=180\nduration=1.240000\n");
     assertThat(metadata).isEqualTo(new Metadata(2, 320, 180));
+  }
+
+  @ParameterizedTest
+  @CsvSource({"01,3,3", "10,565,57", "20,1131,57", "24,1357,57", "30,1696,57", "30,1680,56"})
+  void readsTheFrameRateOfTheFirstJpegAndRoundsDurationUp(String rate, int frames, int seconds) {
+    var header =
+        ("\377\330\377\376\000\017ADSYNC-FPS=" + rate).getBytes(StandardCharsets.ISO_8859_1);
+    var probe =
+        "codec_name=mjpeg\nprofile=Baseline\nwidth=160\nheight=128\n"
+            + "nb_read_frames=%d\nnb_read_packets=%d\n".formatted(frames, frames);
+    int fps = FfmpegMediaProcessor.mjpegFps(header);
+    assertThat(fps).isEqualTo(Integer.parseInt(rate));
+    assertThat(FfmpegMediaProcessor.metadata(MediaFormat.MJPEG, probe, fps))
+        .isEqualTo(new Metadata(seconds, 160, 128));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"00", "31", "3x", "-1", "3", ""})
+  void rejectsInvalidAdsyncRateMarkers(String rate) {
+    var header =
+        ("\377\330\377\376\000\017ADSYNC-FPS=" + rate).getBytes(StandardCharsets.ISO_8859_1);
+    assertThatThrownBy(() -> FfmpegMediaProcessor.mjpegFps(header))
+        .isInstanceOfSatisfying(
+            AppException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.INVALID_MEDIA));
+  }
+
+  @Test
+  void preservesTheLegacyRateForUnrelatedCommentsAndJfifHeaders() {
+    for (String prefix :
+        new String[] {"\377\330\377\376\000\017NOT-A-FPS=030", "\377\330\377\340\000\020JFIF"}) {
+      assertThat(FfmpegMediaProcessor.mjpegFps(prefix.getBytes(StandardCharsets.ISO_8859_1)))
+          .isEqualTo(10);
+    }
   }
 
   @ParameterizedTest

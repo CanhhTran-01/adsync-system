@@ -24,7 +24,8 @@ import org.springframework.stereotype.Component;
 class FfmpegMediaProcessor implements MediaProcessor {
   private static final int TIMEOUT_SECONDS = 30;
   private static final long MAX_PIXELS = 33_177_600;
-  private static final int MJPEG_FPS = 10;
+  private static final int LEGACY_MJPEG_FPS = 10;
+  private static final int MJPEG_HEADER_BYTES = 19;
 
   private final String ffmpeg;
   private final String ffprobe;
@@ -70,10 +71,47 @@ class FfmpegMediaProcessor implements MediaProcessor {
               "packet=size:stream=codec_name,width,height:format=duration"));
     }
     command.addAll(List.of("-of", "default=nw=1"));
-    return metadata(format, run(command));
+    int fps = format == MediaFormat.MJPEG ? readMjpegFps(source) : LEGACY_MJPEG_FPS;
+    return metadata(format, run(command), fps);
+  }
+
+  // Chỉ đọc đoạn COM đầu tiên sau SOI. Tệp cũ không có nhãn vẫn phát ở 10 FPS.
+  private static int readMjpegFps(Path source) {
+    try (var input = Files.newInputStream(source)) {
+      return mjpegFps(input.readNBytes(MJPEG_HEADER_BYTES));
+    } catch (IOException error) {
+      throw new AppException(ErrorCode.MEDIA_PROCESSOR_UNAVAILABLE, error);
+    }
+  }
+
+  static int mjpegFps(byte[] header) {
+    if (header.length < 17
+        || header[0] != (byte) 0xff
+        || header[1] != (byte) 0xd8
+        || header[2] != (byte) 0xff
+        || header[3] != (byte) 0xfe
+        || !new String(header, 6, 11, StandardCharsets.US_ASCII).equals("ADSYNC-FPS=")) {
+      return LEGACY_MJPEG_FPS;
+    }
+    if (header.length < MJPEG_HEADER_BYTES
+        || header[4] != 0
+        || header[5] != 15
+        || header[17] < '0'
+        || header[17] > '9'
+        || header[18] < '0'
+        || header[18] > '9') {
+      throw new AppException(ErrorCode.INVALID_MEDIA);
+    }
+    int fps = (header[17] - '0') * 10 + header[18] - '0';
+    if (fps < 1 || fps > 30) throw new AppException(ErrorCode.INVALID_MEDIA);
+    return fps;
   }
 
   static Metadata metadata(MediaFormat format, String probeOutput) {
+    return metadata(format, probeOutput, LEGACY_MJPEG_FPS);
+  }
+
+  static Metadata metadata(MediaFormat format, String probeOutput, int mjpegFps) {
     var properties = new Properties();
     try {
       properties.load(new StringReader(probeOutput));
@@ -83,7 +121,7 @@ class FfmpegMediaProcessor implements MediaProcessor {
           || (format == MediaFormat.MP3 && !codec.equals("mp3"))) {
         throw new AppException(ErrorCode.INVALID_MEDIA);
       }
-      Integer duration = durationSeconds(format, properties);
+      Integer duration = durationSeconds(format, properties, mjpegFps);
       if (format.getType() == Type.AUDIO) {
         return new Metadata(duration, null, null);
       }
@@ -106,9 +144,9 @@ class FfmpegMediaProcessor implements MediaProcessor {
     return number;
   }
 
-  private static Integer durationSeconds(MediaFormat format, Properties properties) {
+  private static Integer durationSeconds(MediaFormat format, Properties properties, int mjpegFps) {
     if (format == MediaFormat.MJPEG) {
-      return mjpegDurationSeconds(properties);
+      return mjpegDurationSeconds(properties, mjpegFps);
     }
     positiveInt(properties.getProperty("size", "0"));
     if (format.getType() == Type.IMAGE) {
@@ -121,7 +159,7 @@ class FfmpegMediaProcessor implements MediaProcessor {
     return duration.setScale(0, RoundingMode.CEILING).intValueExact();
   }
 
-  private static int mjpegDurationSeconds(Properties properties) {
+  private static int mjpegDurationSeconds(Properties properties, int fps) {
     int frames = positiveInt(properties.getProperty("nb_read_frames", "0"));
     int packets = positiveInt(properties.getProperty("nb_read_packets", "0"));
     // Loại ảnh JPEG đổi đuôi và luồng có gói không giải mã được thành khung hình.
@@ -131,8 +169,7 @@ class FfmpegMediaProcessor implements MediaProcessor {
         || frames != packets) {
       throw new AppException(ErrorCode.INVALID_MEDIA);
     }
-    // MJPEG thô không lưu thời lượng. Dùng cùng tốc độ với VIDEO_DEFAULT_FPS của ESP32.
-    return Math.ceilDiv(frames, MJPEG_FPS);
+    return Math.ceilDiv(frames, fps);
   }
 
   private void makeThumbnail(MediaFormat format, Path source, Path thumbnail) {
