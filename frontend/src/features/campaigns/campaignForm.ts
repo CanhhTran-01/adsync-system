@@ -1,4 +1,5 @@
 import type { Campaign, CampaignValues } from "./api";
+import { parseVietnamTime, vietnamInput } from "../../vietnamTime.ts";
 
 export type CampaignField = keyof CampaignValues;
 export type CampaignForm = Record<CampaignField, string>;
@@ -6,8 +7,7 @@ export type CampaignErrors = Partial<Record<CampaignField, string>>;
 const maxPlayCount = 9_223_372_036_854_775_807n;
 
 export function localDateTime(timestamp: string) {
-  const date = new Date(timestamp);
-  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 19);
+  const local = vietnamInput(new Date(timestamp));
   return local.endsWith(":00") ? local.slice(0, 16) : local;
 }
 
@@ -36,8 +36,8 @@ export function campaignFormErrors(form: CampaignForm, campaign?: Campaign): Cam
   // PATCH giữ nguyên phần lẻ của thời điểm mà người dùng chưa sửa.
   const startAt = campaign && form.startAt === localDateTime(campaign.startAt) ? campaign.startAt : form.startAt;
   const endAt = campaign && form.endAt === localDateTime(campaign.endAt) ? campaign.endAt : form.endAt;
-  const start = Date.parse(startAt);
-  const end = Date.parse(endAt);
+  const start = parseVietnamTime(startAt).getTime();
+  const end = parseVietnamTime(endAt).getTime();
   if (!Number.isFinite(start)) errors.startAt = "Chọn thời điểm bắt đầu.";
   if (!Number.isFinite(end)) errors.endAt = "Chọn thời điểm kết thúc.";
   if (end < start || (end === start && subMillisecondMicros(endAt) <= subMillisecondMicros(startAt))) {
@@ -59,8 +59,8 @@ export function campaignValues(form: CampaignForm): CampaignValues {
     playlistId: form.playlistId,
     name: form.name.trim(),
     description: form.description.trim() || null,
-    startAt: new Date(form.startAt).toISOString(),
-    endAt: new Date(form.endAt).toISOString(),
+    startAt: parseVietnamTime(form.startAt).toISOString(),
+    endAt: parseVietnamTime(form.endAt).toISOString(),
     priority: Number(form.priority),
     targetPlayCount: form.targetPlayCount ? BigInt(form.targetPlayCount) : null,
   };

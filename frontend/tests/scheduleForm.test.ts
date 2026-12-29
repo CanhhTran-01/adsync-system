@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseScheduleForm } from "../src/features/schedules/scheduleForm.ts";
 
-process.env.TZ = "Asia/Ho_Chi_Minh";
+process.env.TZ = "America/New_York";
 
 test("sends the selected campaigns and dates in UTC", () => {
   assert.deepEqual(parseScheduleForm(["campaign-a", "campaign-b"], {

@@ -1,3 +1,4 @@
+import { vietnamFormatter } from "../vietnamTime.ts";
 import { useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api/useApiAction";
 import { useApiQuery } from "../api/useApiQuery";
@@ -13,7 +14,7 @@ type Props<T extends Entry> = WorkspaceAccess & {
   onDelete: (entry: T) => void;
 };
 
-const dateTime = new Intl.DateTimeFormat("vi-VN", {
+const dateTime = vietnamFormatter({
   day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
 });
 

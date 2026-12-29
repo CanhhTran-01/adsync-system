@@ -1,9 +1,11 @@
+import { parseVietnamTime } from "../../vietnamTime.ts";
+
 export type PlaybackDateFields = { from: string; to: string };
 export type PlaybackDateErrors = Partial<Record<keyof PlaybackDateFields, string>>;
 
 export function parsePlaybackDateFilters(fields: PlaybackDateFields) {
-  const from = fields.from ? new Date(fields.from) : undefined;
-  const to = fields.to ? new Date(fields.to) : undefined;
+  const from = fields.from ? parseVietnamTime(fields.from) : undefined;
+  const to = fields.to ? parseVietnamTime(fields.to) : undefined;
   const errors: PlaybackDateErrors = {};
 
   if (from && !Number.isFinite(from.getTime())) errors.from = "Chọn thời điểm bắt đầu hợp lệ.";

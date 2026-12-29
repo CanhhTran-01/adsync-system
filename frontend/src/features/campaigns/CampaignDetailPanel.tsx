@@ -1,3 +1,4 @@
+import { vietnamFormatter } from "../../vietnamTime.ts";
 import { useCallback, useState } from "react";
 import { useApiQuery } from "../../api/useApiQuery";
 import { Dialog } from "../../components/Dialog";
@@ -10,7 +11,7 @@ import { CampaignFormDialog } from "./CampaignFormDialog";
 import { useCampaignAction } from "./useCampaignAction";
 import type { CampaignAccess } from "./useCampaignAction";
 
-const timestamp = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" });
+const timestamp = vietnamFormatter({ dateStyle: "short", timeStyle: "short" });
 const count = new Intl.NumberFormat("vi-VN");
 
 function CampaignTime({ value }: { value: string }) {

@@ -405,7 +405,7 @@ function releaseMedia(element, url) {
 }
 
 function formatTime(value) {
-  return new Date(value).toLocaleTimeString("vi-VN");
+  return new Date(value).toLocaleTimeString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
 }
 
 function logEvent(text) {

@@ -1,7 +1,8 @@
+import { vietnamFormatter } from "../../vietnamTime.ts";
 import type { ApiPage } from "../../api/request";
 import type { Device, MqttProvisioningStatus } from "./api";
 
-const lastSeenFormat = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" });
+const lastSeenFormat = vietnamFormatter({ dateStyle: "short", timeStyle: "short" });
 const mqttProvisioningBadges = {
   NOT_REQUESTED: { label: "Chưa bắt đầu", tone: "neutral" },
   PENDING: { label: "Chờ cấp", tone: "pending" },

@@ -102,7 +102,7 @@ export function CampaignFormDialog({ campaign, playlistName, access, onDismiss, 
         {field("startAt", "Bắt đầu", <input {...fieldProps("startAt")} type="datetime-local" step={1} required />)}
         {field("endAt", "Kết thúc", <input {...fieldProps("endAt")} type="datetime-local" step={1} required />)}
       </div>
-      <p className="campaign-muted campaign-time-note">Giờ địa phương của thiết bị này.</p>
+      <p className="campaign-muted campaign-time-note">Giờ Việt Nam (UTC+7).</p>
       <div className="campaign-form-pair">
         {field("priority", "Mức ưu tiên", <input {...fieldProps("priority")} type="number" step={1} required />)}
         {field("targetPlayCount", "Lượt phát mục tiêu", <input {...fieldProps("targetPlayCount")} inputMode="numeric" maxLength={19} />)}

@@ -16,10 +16,10 @@ test("includes today on all ranges and joins each day at local midnight", () => 
   }
 });
 
-test("handles a 23-hour local day during daylight saving", () => {
+test("uses midnight in Vietnam even during daylight saving on the device", () => {
   process.env.TZ = "America/New_York";
   assert.deepEqual(reportPeriods(new Date("2026-03-08T18:00:00.000Z"), 1), [
-    { from: "2026-03-08T05:00:00.000Z", to: "2026-03-09T04:00:00.000Z" },
+    { from: "2026-03-08T17:00:00.000Z", to: "2026-03-09T17:00:00.000Z" },
   ]);
 });
 

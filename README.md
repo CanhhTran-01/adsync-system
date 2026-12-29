@@ -259,7 +259,7 @@ With the backend running, sign in through the web app using the configured admin
 
 Open **Thiết bị** to manage the device workflow and open **Simulator 1** or **Simulator 2**. Administrators use **Thêm thiết bị**, **Gán thiết bị** and **Cấp token** in the catalog. Users see the devices assigned to them in **Thiết bị của tôi**. On an online device, choose **Phát**, select a ready image or video, and wait for the device acknowledgement.
 
-Open **Nhật ký phát** to browse playback results. Choose a device or enter a range of playback start times, then select **Áp dụng**. The page shows times in the browser's local time zone and follows the signed-in account's device permissions.
+Open **Nhật ký phát** to browse playback results. Choose a device or enter a range of playback start times, then select **Áp dụng**. Web, desktop, mobile and Simulator display Vietnam time (UTC+7). Form inputs, daily reports and AI scheduling use the same time zone regardless of the device settings. API timestamps remain in UTC. Playback logs follow the signed-in account's device permissions.
 
 **Tổng quan** shows the device count and recent playback. Open **Thiết bị** for individual connection statuses. **Báo cáo** counts recorded playback starts for today, the last 7 days, or the last 30 days, with an optional device filter.
 

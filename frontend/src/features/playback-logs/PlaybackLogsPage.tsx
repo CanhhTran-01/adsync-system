@@ -90,7 +90,7 @@ export function PlaybackLogsPage({ accessToken, onSessionExpired }: {
         <button type="button" className="media-button" onClick={reset}
           disabled={!activeFilters && !device && !dates.from && !dates.to}>Xóa bộ lọc</button>
       </div>
-      <p id="playback-clock-note" className="playback-clock-note">Thời gian hiển thị theo múi giờ của trình duyệt.</p>
+      <p id="playback-clock-note" className="playback-clock-note">Bộ lọc và nhật ký dùng giờ Việt Nam (UTC+7).</p>
     </form>
     <section className="playback-panel" aria-label="Kết quả nhật ký phát">
       <header className="playback-panel-header">

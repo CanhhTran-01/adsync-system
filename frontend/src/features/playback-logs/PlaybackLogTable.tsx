@@ -1,7 +1,8 @@
+import { vietnamFormatter } from "../../vietnamTime.ts";
 import type { PlaybackLabels, PlaybackLog } from "./api";
 
-const clock = new Intl.DateTimeFormat("vi-VN", { timeStyle: "medium" });
-const calendar = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short" });
+const clock = vietnamFormatter({ timeStyle: "medium" });
+const calendar = vietnamFormatter({ dateStyle: "short" });
 
 function PlaybackTime({ value }: { value: string }) {
   const date = new Date(value);

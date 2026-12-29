@@ -1,3 +1,4 @@
+import { vietnamTimeZone } from "../../vietnamTime.ts";
 import { ApiRequestError, isCount, isRecord, requestApi } from "../../api/request";
 import { parseEventData, requestServerEvents } from "../../api/requestServerEvents";
 import { isUnassigned } from "./api";
@@ -52,7 +53,7 @@ export async function requestSchedulingPreview(
 ) {
   const context = "AI scheduling preview";
   const events = requestServerEvents(context, `${basePath}/preview`, token, signal, {
-    text, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    text, timeZone: vietnamTimeZone,
   });
   let preview: SchedulingPreview | undefined;
   for await (const { name, data } of events) {

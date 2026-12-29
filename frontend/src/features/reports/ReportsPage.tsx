@@ -1,3 +1,4 @@
+import { vietnamFormatter } from "../../vietnamTime.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loadInBatches } from "../../api/loadInBatches";
 import type { WorkspaceAccess } from "../../api/useApiAction";
@@ -11,9 +12,9 @@ import { reportPeriods, reportRanges } from "./reportPeriods";
 import type { ReportDays, ReportPeriod } from "./reportPeriods";
 import "./reports.css";
 
-const shortDate = new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit" });
-const fullDate = new Intl.DateTimeFormat("vi-VN", { dateStyle: "full" });
-const tableDate = new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
+const shortDate = vietnamFormatter({ day: "2-digit", month: "2-digit" });
+const fullDate = vietnamFormatter({ dateStyle: "full" });
+const tableDate = vietnamFormatter({ day: "2-digit", month: "2-digit", year: "numeric" });
 const number = new Intl.NumberFormat("vi-VN");
 type DailyTotal = ReportPeriod & { count: number };
 
@@ -42,7 +43,7 @@ export function ReportsPage({ accessToken, onSessionExpired }: WorkspaceAccess) 
         <button className="media-button" type="button" disabled={state.status === "loading"} onClick={refresh}>Tải lại</button>
       </div>
     </section>
-    <p className="operations-note">Đếm lượt theo thời điểm bắt đầu, dùng múi giờ của trình duyệt.</p>
+    <p className="operations-note">Đếm lượt theo thời điểm bắt đầu, theo giờ Việt Nam (UTC+7).</p>
     {state.status === "loading" && <div className="operations-panel">
       <PanelSkeleton label="Đang tải báo cáo lượt phát" lines={5} />
     </div>}

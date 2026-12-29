@@ -1,5 +1,6 @@
+import { vietnamFormatter } from "../../vietnamTime.ts";
 const numberFormat = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
-const dateFormat = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" });
+const dateFormat = vietnamFormatter({ dateStyle: "short", timeStyle: "short" });
 
 export function formatFileSize(bytes: number) {
   if (bytes >= 1024 ** 3) return `${numberFormat.format(bytes / 1024 ** 3)} GB`;

@@ -1,9 +1,11 @@
+import { parseVietnamTime } from "../../vietnamTime.ts";
+
 type ScheduleFields = { startAt: string; endAt: string };
 export type ScheduleErrors = Partial<Record<keyof ScheduleFields | "campaignIds", string>>;
 
 export function parseScheduleForm(campaignIds: string[], fields: ScheduleFields) {
-  const start = new Date(fields.startAt);
-  const end = new Date(fields.endAt);
+  const start = parseVietnamTime(fields.startAt);
+  const end = parseVietnamTime(fields.endAt);
   const errors: ScheduleErrors = {};
   if (campaignIds.length === 0) errors.campaignIds = "Chọn ít nhất một chiến dịch.";
   if (!Number.isFinite(start.getTime())) errors.startAt = "Chọn thời điểm bắt đầu.";

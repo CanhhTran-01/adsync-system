@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parsePlaybackDateFilters } from "../src/features/playback-logs/filters.ts";
 
-process.env.TZ = "Asia/Ho_Chi_Minh";
+process.env.TZ = "UTC";
 
-test("converts the browser time window to UTC", () => {
+test("converts the Vietnam time window to UTC", () => {
   assert.deepEqual(parsePlaybackDateFilters({
     from: "2026-12-16T17:00", to: "2026-12-16T18:30:15",
   }), {

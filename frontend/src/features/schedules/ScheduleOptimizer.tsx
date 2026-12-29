@@ -1,3 +1,4 @@
+import { vietnamFormatter } from "../../vietnamTime.ts";
 import { useCallback, useState } from "react";
 import type { FormEvent } from "react";
 import { useApiAction } from "../../api/useApiAction";
@@ -14,7 +15,7 @@ import type { OptimizeRequest, ScheduleDetail } from "./api";
 import { parseScheduleForm } from "./scheduleForm";
 import type { ScheduleErrors } from "./scheduleForm";
 
-const date = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" });
+const date = vietnamFormatter({ dateStyle: "short", timeStyle: "short" });
 
 type OptimizerProps = ActionAccess & {
   onDismiss: () => void;
@@ -135,7 +136,7 @@ export function ScheduleOptimizer({ onDismiss, onCreated, onConfirm, preview, ..
             {errors[field]}</small>}
         </div>)}
       </div>
-      <p className="operations-note">Nhập thời gian theo múi giờ của trình duyệt.</p>
+      <p className="operations-note">Nhập giờ Việt Nam (UTC+7).</p>
       {action.failure && <p className="identity-notice identity-notice--error" role="alert">{action.failure.message}</p>}
       <div className="operations-actions">
         <button className="media-button" type="button" disabled={action.busy} onClick={onDismiss}>Hủy</button>

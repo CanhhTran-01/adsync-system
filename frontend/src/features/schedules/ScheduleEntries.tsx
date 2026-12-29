@@ -1,3 +1,4 @@
+import { vietnamFormatter } from "../../vietnamTime.ts";
 import { useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../../api/useApiAction";
 import { PanelFeedback } from "../../components/PanelFeedback";
@@ -7,7 +8,7 @@ import { useScheduleLabels } from "./useScheduleLabels";
 import type { ScheduleLabels } from "./useScheduleLabels";
 
 const pageSize = 12;
-const date = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "medium" });
+const date = vietnamFormatter({ dateStyle: "short", timeStyle: "medium" });
 const count = new Intl.NumberFormat("vi-VN");
 type EntryView = "scheduled" | "parallel" | "unassigned";
 

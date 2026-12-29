@@ -1,3 +1,4 @@
+import { vietnamFormatter } from "../../vietnamTime.ts";
 import { useCallback, useRef, useState } from "react";
 import { useApiQuery } from "../../api/useApiQuery";
 import { PlaylistPager } from "../playlists/PlaylistPager";
@@ -9,7 +10,7 @@ import { CampaignFormDialog } from "./CampaignFormDialog";
 import type { CampaignAccess } from "./useCampaignAction";
 import "./campaigns.css";
 
-const date = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short" });
+const date = vietnamFormatter({ dateStyle: "short" });
 
 export function CampaignsPage(access: CampaignAccess) {
   const { accessToken, onSessionExpired, onToast } = access;

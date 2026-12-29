@@ -1,3 +1,4 @@
+import { parseVietnamTime, vietnamFormatter, vietnamInput } from "../../vietnamTime.ts";
 import { useCallback, useId, useState } from "react";
 import type { FormEvent } from "react";
 import type { WorkspaceAccess } from "../../api/useApiAction";
@@ -10,7 +11,7 @@ import { PlaylistPager } from "../playlists/PlaylistPager";
 import type { ReconciliationInput } from "./reconciliationApi";
 import { reportPeriods } from "../reports/reportPeriods";
 
-const date = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short" });
+const date = vietnamFormatter({ dateStyle: "short" });
 
 export function ReconciliationDialog({ accessToken, onSessionExpired, onDismiss, onRun }: WorkspaceAccess & {
   onDismiss: () => void;
@@ -31,8 +32,8 @@ export function ReconciliationDialog({ accessToken, onSessionExpired, onDismiss,
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const start = new Date(from);
-    const end = new Date(to);
+    const start = parseVietnamTime(from);
+    const end = parseVietnamTime(to);
     if (!selected) return;
     if (!(start < end)) { setPeriodError(true); return; }
     onRun({ campaignId: selected.campaignId, from: start.toISOString(), to: end.toISOString(), note: note.trim() });
@@ -56,6 +57,7 @@ export function ReconciliationDialog({ accessToken, onSessionExpired, onDismiss,
       {ready && !ready.items.length && <p className="operations-note">Chưa có chiến dịch trên trang này.</p>}
       {pager && <PlaylistPager page={pager}
         label="Phân trang danh sách chiến dịch" disabled={!ready} onPage={setPage} />}
+      <p className="operations-note">Giờ Việt Nam (UTC+7).</p>
       <div className="reconciliation-period-inputs">
         <label>Từ thời điểm<input type="datetime-local" value={from} required
           onChange={(event) => { setPeriodError(false); setFrom(event.target.value); }} /></label>
@@ -78,7 +80,7 @@ export function ReconciliationDialog({ accessToken, onSessionExpired, onDismiss,
 }
 
 function localInput(value: Date) {
-  return new Date(value.getTime() - value.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  return vietnamInput(value).slice(0, 16);
 }
 
 function campaignLabel(campaign: Campaign) {
