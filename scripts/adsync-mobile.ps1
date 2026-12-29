@@ -1,5 +1,7 @@
 ﻿param([ValidateSet('Start', 'Stop')][string]$Action = 'Start')
 
+. "$PSScriptRoot\adsync-api.ps1"
+
 function Get-AdSyncWifiAddress($Interfaces = [Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces()) {
     # Không chọn nhầm địa chỉ của VPN, VMware hoặc card Wi-Fi ảo không có gateway.
     foreach ($adapter in $Interfaces) {
@@ -13,27 +15,6 @@ function Get-AdSyncWifiAddress($Interfaces = [Net.NetworkInformation.NetworkInte
         }
     }
     throw 'Chưa tìm thấy IPv4 Wi-Fi. Hãy kết nối máy tính và điện thoại với cùng một mạng Wi-Fi.'
-}
-
-function Test-AdSyncApi($BaseUrl) {
-    # API trả 401 theo hợp đồng khi chưa đăng nhập. Không cần đọc mật khẩu hoặc tạo phiên.
-    $handler = [Net.Http.HttpClientHandler]::new()
-    $handler.UseProxy = $false
-    $handler.AllowAutoRedirect = $false
-    $client = [Net.Http.HttpClient]::new($handler)
-    $client.Timeout = [TimeSpan]::FromSeconds(2)
-    $response = $null
-    try {
-        $response = $client.GetAsync("$BaseUrl/api/v1/users/me").GetAwaiter().GetResult()
-        if ([int]$response.StatusCode -ne 401) { return $false }
-        $body = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json
-        return $body.code -eq 'UNAUTHORIZED' -and $body.path -eq '/api/v1/users/me'
-    } catch {
-        return $false
-    } finally {
-        if ($response) { $response.Dispose() }
-        $client.Dispose()
-    }
 }
 
 function Initialize-AdSyncMobile(
@@ -124,7 +105,6 @@ function Invoke-AdSyncMobile($Command) {
 if ($MyInvocation.InvocationName -ne '.') {
     $ErrorActionPreference = 'Stop'
     try {
-        Add-Type -AssemblyName System.Net.Http
         Invoke-AdSyncMobile $Action
     } catch {
         Write-Host $_.Exception.Message -ForegroundColor Red

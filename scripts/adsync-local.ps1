@@ -1,8 +1,7 @@
 ﻿param([Parameter(Mandatory)][ValidateSet('Start', 'StartBackend', 'Stop')][string]$Action)
 
-$ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\adsync-api.ps1"
 $root = Split-Path -Parent $PSScriptRoot
-Set-Location -LiteralPath $root
 $localDir = Join-Path $root '.adsync-local'
 $logs = Join-Path $localDir 'run'
 $compose = @('compose', '-f', 'compose.yaml', '-f', 'compose.mqtt-dynamic.yaml')
@@ -114,8 +113,34 @@ function Start-AdSyncDocker {
     if ($LASTEXITCODE -ne 0) { throw 'Không khởi động được dịch vụ Docker của AdSync.' }
 }
 
+function Initialize-AdSyncDashboard {
+    # Electron chỉ dùng lại backend khi /index.html có giao diện AdSync.
+    $index = Join-Path $root 'frontend\dist\index.html'
+    if (!(Test-Path -LiteralPath $index -PathType Leaf)) {
+        Write-Host 'Đang đóng gói giao diện cho desktop...'
+        & npm.cmd --prefix "$root\frontend" run build
+        if ($LASTEXITCODE -ne 0) { throw 'Không đóng gói được giao diện AdSync.' }
+    }
+    if (!(Select-String -LiteralPath $index -SimpleMatch 'name="application-name" content="Adsync"' -Quiet)) {
+        throw 'Giao diện chưa hợp lệ. Hãy chạy npm.cmd run build trong frontend.'
+    }
+}
+
+function Test-AdSyncBackendPort {
+    return 8083 -in [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners().Port
+}
+
 function Start-AdSyncBackend {
+    if (Test-AdSyncBackendPort) {
+        if (!(Test-AdSyncApi 'http://127.0.0.1:8083')) {
+            throw 'Cổng 8083 đang được dịch vụ khác dùng. Hãy kiểm tra trước khi bật AdSync.'
+        }
+        if (Get-AdSyncProcess Backend) { Start-AdSyncDocker }
+        Write-Host '[OK] Dùng lại API AdSync trên cổng 8083.' -ForegroundColor Green
+        return
+    }
     if (!(Test-Path -LiteralPath '.env' -PathType Leaf)) { throw 'Thiếu .env. Xem README.md.' }
+    Initialize-AdSyncDashboard
     if (!(Test-Path -LiteralPath $jar)) {
         Write-Host 'Đang đóng gói backend...'
         & .\mvnw.cmd -DskipTests package
@@ -124,7 +149,14 @@ function Start-AdSyncBackend {
     if (Test-Path -LiteralPath "$localDir\ffmpeg\ffmpeg.exe") { $env:ADSYNC_FFMPEG_PATH = "$localDir\ffmpeg\ffmpeg.exe" }
     if (Test-Path -LiteralPath "$localDir\ffmpeg\ffprobe.exe") { $env:ADSYNC_FFPROBE_PATH = "$localDir\ffmpeg\ffprobe.exe" }
     Start-AdSyncDocker
-    Start-AdSyncProcess Backend
+    $previous = $env:SPRING_WEB_RESOURCES_STATIC_LOCATIONS
+    try {
+        # Giữ cả Simulator trong JAR và bản web vừa build. Đường dẫn tương đối tính từ $root.
+        $env:SPRING_WEB_RESOURCES_STATIC_LOCATIONS = 'classpath:/static/,file:./frontend/dist/'
+        Start-AdSyncProcess Backend
+    } finally {
+        $env:SPRING_WEB_RESOURCES_STATIC_LOCATIONS = $previous
+    }
 }
 
 function Start-AdSync {
@@ -153,6 +185,11 @@ function Stop-AdSync {
     foreach ($name in 'Viewer', 'Qemu', 'Dashboard', 'Expo', 'Backend') {
         Stop-AdSyncProcess $name
     }
+    # Desktop có thể đang quản lý JVM riêng và vẫn cần các volume Docker.
+    if ((Test-AdSyncBackendPort) -and (Test-AdSyncApi 'http://127.0.0.1:8083')) {
+        Write-Host 'Giữ Docker cho backend AdSync đang chạy ngoài launcher.'
+        return
+    }
     if (Test-AdSyncDocker) {
         docker.exe @compose stop
         if ($LASTEXITCODE -ne 0) { throw 'Không dừng được các container AdSync.' }
@@ -160,6 +197,9 @@ function Stop-AdSync {
     Write-Host 'Đã dừng AdSync. Dữ liệu Docker được giữ nguyên.'
 }
 
+if ($MyInvocation.InvocationName -eq '.') { return }
+$ErrorActionPreference = 'Stop'
+Set-Location -LiteralPath $root
 try {
     [void][IO.Directory]::CreateDirectory($logs)
     # Không để hai lần nhấp chạy đan xen khi Docker hoặc Spring Boot đang khởi động.
