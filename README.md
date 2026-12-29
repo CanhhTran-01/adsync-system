@@ -29,6 +29,14 @@ The first Compose run builds MinIO from its pinned Community Edition source rele
 
 Use the `MINIO_ROOT_USER` and `MINIO_ROOT_PASSWORD` values from `.env` to sign into the console. Mosquitto requires credentials. Compose binds published ports to `127.0.0.1` by default. Change the corresponding port in `.env` if a service port is already in use.
 
+## Run AdSync Mobile on a phone from Windows
+
+Use Node.js 24, a compatible Expo Go for SDK 58, and the backend setup above. The separate React Native checkout must be in `React-Native-Nhung\` beside `frontend\`. If dependencies are missing, run `npm.cmd ci` in each of those two directories.
+
+1. Connect the PC and phone to the same trusted Wi-Fi. Double-click `start-mobile.bat` in the repository root. It reuses the AdSync API on `127.0.0.1:8083` or starts Docker Compose and Spring Boot. The web dashboard and ESP32 emulator are optional.
+2. Keep the terminal open and scan the QR code with Expo Go. The launcher sets the API address to `http://<Wi-Fi IPv4>:5181` and starts Expo on port `8082`. If the phone remembers a previous server, enter the printed address under **Địa chỉ máy chủ**. Only API traffic is proxied to Spring Boot.
+3. Double-click `stop-mobile.bat` to stop this launcher's Vite and Expo processes. Restart Mobile after switching Wi-Fi. To also stop the shared local backend, web dashboard, emulator and Compose services, use `stop-adsync.bat` when you are finished with them.
+
 ## Sign in to the backend
 
 Set `ADSYNC_ADMIN_EMAIL` and `ADSYNC_ADMIN_PASSWORD` in `.env`, then start or restart Spring Boot. The backend creates the administrator if the email is unused. Later starts preserve the existing account and password. The password must contain at least one non-whitespace character and fit within BCrypt's 72-byte UTF-8 limit.

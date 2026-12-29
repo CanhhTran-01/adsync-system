@@ -1,4 +1,4 @@
-﻿param([Parameter(Mandatory)][ValidateSet('Start', 'Stop')][string]$Action)
+﻿param([Parameter(Mandatory)][ValidateSet('Start', 'StartBackend', 'Stop')][string]$Action)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -113,22 +113,27 @@ function Start-AdSyncDocker {
     if ($LASTEXITCODE -ne 0) { throw 'Không khởi động được dịch vụ Docker của AdSync.' }
 }
 
-function Start-AdSync {
-    foreach ($file in @('.env', 'frontend\node_modules\vite\bin\vite.js', 'React-Native-Nhung\dist\index.html',
-        'AdSync-Esp32\tools\qemu_viewer.py', $apps.Qemu.Exe, $apps.Viewer.Exe, "$localDir\flash.bin",
-        "$localDir\ffmpeg\ffmpeg.exe", "$localDir\ffmpeg\ffprobe.exe")) {
-        if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw "Thiếu $file. Xem .adsync-local\CHAY-LAI.md." }
-    }
+function Start-AdSyncBackend {
+    if (!(Test-Path -LiteralPath '.env' -PathType Leaf)) { throw 'Thiếu .env. Xem README.md.' }
     if (!(Test-Path -LiteralPath $jar)) {
         Write-Host 'Đang đóng gói backend...'
         & .\mvnw.cmd -DskipTests package
         if ($LASTEXITCODE -ne 0) { throw 'Maven không tạo được JAR.' }
     }
-    $env:ADSYNC_FFMPEG_PATH = "$localDir\ffmpeg\ffmpeg.exe"
-    $env:ADSYNC_FFPROBE_PATH = "$localDir\ffmpeg\ffprobe.exe"
-    $env:PYTHONUTF8 = '1'
+    if (Test-Path -LiteralPath "$localDir\ffmpeg\ffmpeg.exe") { $env:ADSYNC_FFMPEG_PATH = "$localDir\ffmpeg\ffmpeg.exe" }
+    if (Test-Path -LiteralPath "$localDir\ffmpeg\ffprobe.exe") { $env:ADSYNC_FFPROBE_PATH = "$localDir\ffmpeg\ffprobe.exe" }
     Start-AdSyncDocker
     Start-AdSyncProcess Backend
+}
+
+function Start-AdSync {
+    foreach ($file in @('frontend\node_modules\vite\bin\vite.js', 'React-Native-Nhung\dist\index.html',
+        'AdSync-Esp32\tools\qemu_viewer.py', $apps.Qemu.Exe, $apps.Viewer.Exe, "$localDir\flash.bin",
+        "$localDir\ffmpeg\ffmpeg.exe", "$localDir\ffmpeg\ffprobe.exe")) {
+        if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw "Thiếu $file. Xem .adsync-local\CHAY-LAI.md." }
+    }
+    $env:PYTHONUTF8 = '1'
+    Start-AdSyncBackend
     Start-AdSyncProcess Expo
     Start-AdSyncProcess Dashboard
 
@@ -158,7 +163,11 @@ try {
     [void][IO.Directory]::CreateDirectory($logs)
     # Không để hai lần nhấp chạy đan xen khi Docker hoặc Spring Boot đang khởi động.
     $lock = [IO.File]::Open("$logs\launcher.lock", 'OpenOrCreate', 'Write', 'None')
-    if ($Action -eq 'Start') { Start-AdSync } else { Stop-AdSync }
+    switch ($Action) {
+        Start { Start-AdSync }
+        StartBackend { Start-AdSyncBackend }
+        Stop { Stop-AdSync }
+    }
 } catch {
     Write-Host $_.Exception.Message -ForegroundColor Red
     exit 1
