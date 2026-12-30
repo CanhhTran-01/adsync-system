@@ -38,7 +38,7 @@ Use Node.js 24, a compatible Expo Go for SDK 58, and the backend setup above. Th
 3. Sign in with the same **AdSync** account as the dashboard. An administrator sees the device inventory, media and operational reports. A user sees their assigned devices, content, campaigns and schedules. Refresh the tab after making changes on another client.
 4. Double-click `stop-mobile.bat` to stop this launcher's Vite and Expo processes. Restart Mobile after switching Wi-Fi. To also stop the shared local backend, web dashboard, emulator and Compose services, use `stop-adsync.bat` when you are finished with them.
 
-To use the phone as a playback device, assign a separate device to a user and enter its device token under **Khác → Ghép nối thiết bị**. Keep the Player screen open. Issuing a replacement token invalidates the existing one. The shared Vite proxy forwards `/api/` to Spring Boot, `/mqtt` to the Mosquitto WebSocket port and signed GET requests for `/adsync-media/originals/` to MinIO. Keep Docker ports on loopback. The proxy reads `MQTT_WS_PORT` and `MINIO_API_PORT` from the root `.env`. Use this HTTP/WS setup only on a trusted development network.
+To use the phone as a playback device, assign a separate device to a user and enter its token under **Khác → Trình chiếu → Ghép nối thiết bị**. Keep the Player screen open. Issuing a replacement token invalidates the existing one. The shared Vite proxy forwards `/api/` to Spring Boot, `/mqtt` to the Mosquitto WebSocket port and signed GET requests for `/adsync-media/originals/` to MinIO. Keep Docker ports on loopback. The proxy reads `MQTT_WS_PORT` and `MINIO_API_PORT` from the root `.env`. Use this HTTP/WS setup only on a trusted development network.
 
 ## Sign in to the backend
 
