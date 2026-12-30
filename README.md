@@ -256,6 +256,8 @@ Keep each device's flash and card images private and outside Maven's `target` di
 
 Run `start-adsync.bat` again to restore the window layout or restart a missing QEMU/viewer pair. The other device keeps playing. Press F11 in a viewer for full-screen playback and Escape to return. Run `stop-adsync.bat` to stop both pairs and the launcher-managed services. It preserves both flash images and Docker volumes.
 
+If Windows reuses an old Vite process ID, rerun `start-adsync.bat`. When port 5180 is free, the launcher checks the dashboard's Vite development locks against the Windows process creation time. It removes a stale lock only when the process started later than the recorded owner. It leaves running processes and unverifiable locks alone.
+
 The app uses the `adsync-system` Docker Compose project by default. Set `COMPOSE_PROJECT_NAME` in its `.env` to match an existing installation that uses a different project name. Closing the app stops the backend it started and leaves Compose services and data available. Startup diagnostics are in `%APPDATA%\Adsync\launcher.log`. Set `ADSYNC_DESKTOP_HOME` before opening the executable to use a different configuration and log directory.
 
 ## Run the frontend

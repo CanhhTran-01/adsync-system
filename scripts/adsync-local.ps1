@@ -86,6 +86,33 @@ function Stop-AdSyncProcess($Name) {
     if (!$process.WaitForExit(5000)) { throw "Không dừng được $Name." }
 }
 
+function Clear-AdSyncStaleDashboardLocks([string]$Directory) {
+    $lockDir = Join-Path $Directory 'node_modules\.vite\lock'
+    if (!(Test-Path -LiteralPath $lockDir -PathType Container)) { return }
+    $project = $Directory.Replace('\', '/')
+    foreach ($file in Get-ChildItem -LiteralPath $lockDir -File -Filter '*.json') {
+        try {
+            $record = Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8 -ErrorAction Stop |
+                ConvertFrom-Json -ErrorAction Stop
+        } catch { continue }
+
+        # Chỉ xét khóa dev của Dashboard. Để Vite tự xử lý PID đã thoát hoặc bản ghi khác.
+        if ($record.command -ne 'dev' -or $record.mode -ne 'development' -or
+            $record.root -ne $project -or $record.configFile -ne "$project/vite.config.ts" -or
+            $record.pid -notmatch '^[1-9][0-9]{0,9}$' -or
+            $record.startTime -notmatch '^win32:([0-9]{18})$') { continue }
+
+        # CIM vẫn đọc được thời điểm tạo khi Vite không có quyền đọc Process.StartTime.
+        # Chỉ bỏ khóa nếu Windows đã cấp lại PID, chừa 9 tick do CIM làm tròn đến micro giây.
+        $started = [long]$Matches[1]
+        $owner = Get-CimInstance Win32_Process -Filter "ProcessId=$($record.pid)" -ErrorAction SilentlyContinue
+        if (!$owner.CreationDate -or $owner.CreationDate.ToUniversalTime().Ticks -le ($started + 9)) { continue }
+
+        Remove-Item -LiteralPath $file.FullName -ErrorAction Stop
+        Write-Host "Đã dọn khóa Vite cũ của Dashboard (PID $($record.pid) đã được dùng lại)."
+    }
+}
+
 function Start-AdSyncProcess($Name, $Bounds) {
     $app = $apps[$Name]
     $process = Get-AdSyncProcess $Name
@@ -93,6 +120,7 @@ function Start-AdSyncProcess($Name, $Bounds) {
         if ($app.Port -and (Get-NetTCPConnection -State Listen -LocalPort $app.Port -ErrorAction SilentlyContinue)) {
             throw "Cổng $($app.Port) đang được ứng dụng khác dùng. Hãy kiểm tra trước khi bật $Name."
         }
+        if ($Name -eq 'Dashboard') { Clear-AdSyncStaleDashboardLocks $app.Dir }
         Write-Host "Đang bật $Name..."
         $process = Start-Process -FilePath $app.Exe -WorkingDirectory $app.Dir -ArgumentList $app.Arguments `
             -RedirectStandardOutput "$logs\$Name.log" -RedirectStandardError "$logs\$Name.err" `

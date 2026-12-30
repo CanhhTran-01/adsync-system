@@ -1,5 +1,61 @@
 ﻿. "$PSScriptRoot\..\adsync-local.ps1" StartBackend
 
+Describe 'Khóa Vite của Dashboard' {
+    BeforeEach {
+        $projectDir = Join-Path $TestDrive 'frontend'
+        $lockDir = Join-Path $projectDir 'node_modules\.vite\lock'
+        New-Item -ItemType Directory -Path $lockDir -Force | Out-Null
+        $lockFile = Join-Path $lockDir 'dashboard.json'
+        $project = $projectDir.Replace('\', '/')
+        $record = @{
+            command = 'dev'; mode = 'development'; pid = 5796
+            root = $project; configFile = "$project/vite.config.ts"
+            startTime = 'win32:639342115957421211'
+        }
+        $record | ConvertTo-Json | Set-Content -LiteralPath $lockFile -Encoding UTF8
+    }
+
+    Mock Get-CimInstance {
+        [pscustomobject]@{ CreationDate = [datetime]::new(639342161528107600, [DateTimeKind]::Utc) }
+    }
+
+    It 'dọn đúng khóa dev khi Windows đã cấp PID cũ cho tiến trình khác' {
+        Clear-AdSyncStaleDashboardLocks $projectDir
+        Test-Path -LiteralPath $lockFile | Should Be $false
+        Assert-MockCalled Get-CimInstance -Times 1 -Exactly -Scope It -ParameterFilter {
+            $ClassName -eq 'Win32_Process' -and $Filter -eq 'ProcessId=5796'
+        }
+    }
+
+    It 'giữ khóa của tiến trình hiện tại khi CIM làm tròn thời gian' {
+        Mock Get-CimInstance {
+            [pscustomobject]@{ CreationDate = [datetime]::new(639342115957421220, [DateTimeKind]::Utc) }
+        }
+        Clear-AdSyncStaleDashboardLocks $projectDir
+        Test-Path -LiteralPath $lockFile | Should Be $true
+    }
+
+    It 'không tự dọn khi không xác định được thời gian tạo tiến trình' {
+        Mock Get-CimInstance { $null }
+        Clear-AdSyncStaleDashboardLocks $projectDir
+        Test-Path -LiteralPath $lockFile | Should Be $true
+    }
+
+    It 'bỏ qua khóa khác dự án, lệnh khác và dữ liệu không hợp lệ' {
+        foreach ($key in 'root', 'configFile', 'command', 'mode', 'pid', 'startTime') {
+            $other = $record.Clone()
+            $other[$key] = 'other'
+            $other | ConvertTo-Json | Set-Content -LiteralPath $lockFile -Encoding UTF8
+            Clear-AdSyncStaleDashboardLocks $projectDir
+            Test-Path -LiteralPath $lockFile | Should Be $true
+        }
+        '{' | Set-Content -LiteralPath $lockFile -Encoding UTF8
+        Clear-AdSyncStaleDashboardLocks $projectDir
+        Test-Path -LiteralPath $lockFile | Should Be $true
+        Assert-MockCalled Get-CimInstance -Times 0 -Exactly -Scope It
+    }
+}
+
 Describe 'Mạng QEMU của ESP32' {
     It 'dùng OpenEth với PSRAM và giữ cổng hiển thị trên máy này' {
         $apps.Qemu.Arguments | Should Match '-m 8M -nic user,model=open_eth'
