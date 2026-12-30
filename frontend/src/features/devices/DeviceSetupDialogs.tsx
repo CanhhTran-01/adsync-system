@@ -128,7 +128,9 @@ export function UnassignDeviceDialog({ device, access, onDismiss, onUnassigned }
   return <Dialog title="Bỏ gán thiết bị" busy={action.busy} onDismiss={onDismiss}>
     <div className="device-form">
       <p><strong>{device.name}</strong> <span className="device-code">{device.deviceCode}</span></p>
-      <p>Thiết bị sẽ được gỡ khỏi các chiến dịch của người dùng hiện tại. Các lệnh đang chờ xác nhận sẽ bị hủy.</p>
+      <p>Thiết bị sẽ được gỡ khỏi các chiến dịch của {device.operatorDisplayName?.trim()
+        ? <strong className="device-operator">{device.operatorDisplayName}</strong>
+        : "người dùng hiện tại"}. Các lệnh đang chờ xác nhận sẽ bị hủy.</p>
       {action.errorMessage && <p role="alert" className="device-error">{action.errorMessage}</p>}
       <div className="device-dialog-actions">
         <button className="media-button" type="button" autoFocus disabled={action.busy} onClick={onDismiss}>Hủy</button>

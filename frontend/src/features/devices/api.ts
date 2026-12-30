@@ -9,6 +9,7 @@ export interface Device {
   deviceCode: string;
   name: string;
   operatorUserId: string | null;
+  operatorDisplayName?: string;
   assignmentVersion: number;
   status: "ONLINE" | "OFFLINE";
   lastSeenAt: string | null;
@@ -94,6 +95,7 @@ function isDevice(body: unknown): body is Device {
   return isRecord(body) && typeof body.deviceId === "string" && typeof body.deviceCode === "string"
     && typeof body.name === "string"
     && (body.operatorUserId === null || typeof body.operatorUserId === "string")
+    && (body.operatorDisplayName === undefined || typeof body.operatorDisplayName === "string")
     && isCount(body.assignmentVersion)
     && (body.status === "ONLINE" || body.status === "OFFLINE")
     && (body.lastSeenAt === null || typeof body.lastSeenAt === "string")

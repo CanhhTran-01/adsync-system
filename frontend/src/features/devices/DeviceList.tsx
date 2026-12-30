@@ -21,7 +21,7 @@ export function DeviceList({ items, isAdmin, onAction }: {
     <table className="device-table">
       <thead><tr>
         <th scope="col">Thiết bị</th>
-        {isAdmin && <th scope="col">Phân công</th>}
+        {isAdmin && <th scope="col">Người được gán</th>}
         <th scope="col">Kết nối</th>
         {isAdmin && <th scope="col">Cấp tài khoản MQTT</th>}
         <th scope="col">Heartbeat gần nhất</th>
@@ -33,9 +33,11 @@ export function DeviceList({ items, isAdmin, onAction }: {
         const online = device.status === "ONLINE";
         return <tr key={device.deviceId}>
           <th scope="row"><strong>{device.name}</strong><span className="device-code">{device.deviceCode}</span></th>
-          {isAdmin && <td><span className="device-status" data-tone={device.operatorUserId ? "ok" : "neutral"}>
-            {device.operatorUserId ? "Đã gán" : "Chưa gán"}
-          </span></td>}
+          {isAdmin && <td>{device.operatorUserId && device.operatorDisplayName?.trim()
+            ? <strong className="device-operator">{device.operatorDisplayName}</strong>
+            : <span className="device-status" data-tone={device.operatorUserId ? "ok" : "neutral"}>
+              {device.operatorUserId ? "Đã gán" : "Chưa gán"}
+            </span>}</td>}
           <td><span className="device-status" data-tone={online ? "ok" : "neutral"}>
             {online ? "Trực tuyến" : "Ngoại tuyến"}
           </span></td>
