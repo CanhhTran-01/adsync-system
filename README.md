@@ -199,7 +199,7 @@ Submit playback results with `POST /api/v1/devices/{deviceId}/playback-events` a
 
 Use a signed-in account's access token to list playback logs at `GET /api/v1/playback-logs?page=0&size=20`. An `ADMIN` sees all results. A `USER` sees logs from devices assigned to their account. Filter by `deviceId` or an ISO-8601 window on the playback start time with `from` (inclusive) and `to` (exclusive). Results are newest first.
 
-`PLAY` supplies the original media through a temporary URL. For ESP32-S3 QEMU, use baseline JPEG or prepare a raw MJPEG file from the source video with `python AdSync-Esp32/tools/convert_to_mjpeg.py input.mp4 output.mjpeg --fps 30`. Select the source frame rate (1–60 fps). Use `--fps 60` for 60 fps material. Update the firmware, viewer and backend together before uploading a tagged clip. Both use 10 fps for legacy untagged streams. For the browser Simulator, use an MP4 supported by the browser. The backend does not transcode uploads.
+`PLAY` supplies the original media through a temporary URL. For ESP32-S3 QEMU, use baseline JPEG or prepare a raw MJPEG file from the source video with `python AdSync-Esp32/tools/convert_to_mjpeg.py input.mp4 output.mjpeg --fps 30`. Select the source frame rate (1–60 fps). Use `--fps 60` for 60 fps material. Update the firmware, viewer and backend together before uploading a tagged clip. The browser Simulator plays the same silent MJPEG files as ESP32 and also supports browser-compatible MP4. Untagged MJPEG uses 10 fps. The backend does not transcode uploads.
 
 To transfer a device, use **Thiết bị → Bỏ gán**, confirm, then choose **Gán thiết bị** and enter the next user's email. The API equivalent is `DELETE /api/v1/devices/{deviceId}/assignment?assignmentVersion=<version>` followed by the existing assignment request. The Simulator keeps its device token and stops the previous assignment's playback once it checks in with AdSync.
 
@@ -218,6 +218,8 @@ On first startup, the broker initializes `adsync-backend` for command and teleme
 To provision MQTT accounts automatically after assignment, set `ADSYNC_MQTT_PROVISIONING_ENABLED=true` and configure `ADSYNC_MQTT_CREDENTIAL_KEY` with 32 random bytes encoded as Base64. Keep the same key across backend restarts. After restarting Spring Boot, the worker processes up to 10 due devices per batch and waits five seconds between batches. Each device receives its own broker account with permissions on its own heartbeat, acknowledgement and command topics.
 
 ## Run the browser Simulator
+
+To play a video on both an ESP32 and a Simulator, upload one raw `.mjpeg` file and follow the [shared campaign instructions](simulator/README.md#phát-cùng-video-với-esp32). Check both start times in the draft before publishing.
 
 The [browser Simulator](simulator/README.md) plays images and short videos using the same MQTT commands as a device. Enable Dynamic Security and automatic provisioning for this flow. Open `http://localhost:8083/simulator/index.html` to choose an instance, or open `/simulator/simulator_1/index.html` and `/simulator/simulator_2/index.html` directly. Enter a different device token in each tab to test two devices. Both instances fetch their own MQTT credentials and connect over `ws://127.0.0.1:9002/mqtt` by default. The old `/simulator_1/index.html` and `/simulator_2/index.html` URLs redirect to their respective pages.
 

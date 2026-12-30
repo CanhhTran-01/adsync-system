@@ -1,5 +1,6 @@
 import { readDeviceAssignment, waitForMqttConfiguration } from "./mqtt-configuration.js";
 import { downloadError, fetchMedia, isUuid, PlaybackError, validMedia, verifyChecksum } from "./media.js";
+import { openMjpeg } from "./mjpeg.js";
 import { PlaybackEventOutbox } from "./playback-events.js";
 import { parseSchedule, ScheduleCache } from "./schedule-cache.js";
 import { SchedulePlayback } from "./schedule-playback.js";
@@ -248,41 +249,54 @@ export async function render(active, media, signal, source = "manual") {
   const scheduled = source === "schedule";
   const loadingStartedAt = Date.now();
   if (!scheduled) get("playback-state").textContent = "Đang tải và kiểm tra SHA-256…";
-  let objectUrl;
-  let element;
+  let player;
   try {
     const blob = scheduled
       ? await active.cache.readMedia(media)
       : await downloadVerified(media, signal);
     signal.throwIfAborted();
-    objectUrl = URL.createObjectURL(blob);
-    element = createMedia(media.mediaType, objectUrl);
-    if (scheduled && element instanceof HTMLMediaElement) {
-      element.currentTime = Math.max(0, (Date.now() - media.startAt) / 1000);
-    }
-    await waitForMedia(element, signal);
+    player = await createPlayer(media.mediaType, blob, signal);
+    const started = await startPlayer(player, signal, scheduled ? media.startAt : undefined);
     signal.throwIfAborted();
-    if (scheduled && Date.now() >= media.endAt) {
-      releaseMedia(element, objectUrl);
+    if (scheduled && (!started || Date.now() >= media.endAt)) {
+      releaseMedia(player);
       active.playbackEvents.start(media, loadingStartedAt)("INTERRUPTED");
       return;
     }
   } catch (error) {
-    if (objectUrl) releaseMedia(element, objectUrl);
+    if (player) releaseMedia(player);
     active.playbackEvents.start(media, loadingStartedAt)(signal.aborted ? "INTERRUPTED" : "FAILED");
     if (session === active && (!scheduled || !signal.aborted)) {
       get("playback-state").textContent = displayed ? "Giữ nội dung đang hiển thị" : "Chưa phát được media";
     }
     throw error;
   }
-  showPlayback(active, media, element, objectUrl, source);
+  showPlayback(active, media, player, source);
 }
 
-function showPlayback(active, media, element, objectUrl, source) {
+async function createPlayer(type, blob, signal) {
+  const mjpeg = type === "VIDEO" && await openMjpeg(blob, signal);
+  if (mjpeg) return { element: mjpeg.element, mjpeg };
+  const objectUrl = URL.createObjectURL(blob);
+  return { element: createMedia(type, objectUrl), objectUrl };
+}
+
+async function startPlayer({ element, mjpeg }, signal, startAt) {
+  signal.throwIfAborted();
+  if (mjpeg) return mjpeg.play(startAt);
+  if (startAt !== undefined && element instanceof HTMLMediaElement) {
+    element.currentTime = Math.max(0, (Date.now() - startAt) / 1000);
+  }
+  await waitForMedia(element, signal);
+  return true;
+}
+
+function showPlayback(active, media, player, source) {
   releaseDisplayed();
+  const { element, mjpeg } = player;
   get("media-display").replaceChildren(element);
   const repeat = source === "manual" && media.mediaType === "VIDEO";
-  const playback = { element, objectUrl, source, endAt: media.endAt, finish: active.playbackEvents.start(media) };
+  const playback = { ...player, source, endAt: media.endAt, finish: active.playbackEvents.start(media) };
   displayed = playback;
   get("screen-empty").hidden = true;
   get("playing-media").textContent = media.mediaId;
@@ -297,8 +311,8 @@ function showPlayback(active, media, element, objectUrl, source) {
     logEvent("Media đang phát gặp lỗi.");
   };
   element.addEventListener("error", fail, { once: true });
-  if (element instanceof HTMLMediaElement) {
-    rememberPlaybackAudio(element);
+  if (element instanceof HTMLMediaElement) rememberPlaybackAudio(element);
+  if (mjpeg || element instanceof HTMLMediaElement) {
     // Thuộc tính loop bỏ qua sự kiện ended, nên tự phát lại để ghi riêng từng lượt.
     element.addEventListener("ended", () => {
       if (displayed !== playback || !playback.finish) return;
@@ -315,8 +329,12 @@ function showPlayback(active, media, element, objectUrl, source) {
 async function replayVideo(playback, finish, fail) {
   playback.finish = finish;
   try {
-    playback.element.currentTime = 0;
-    await playback.element.play();
+    if (playback.mjpeg) {
+      await playback.mjpeg.play();
+    } else {
+      playback.element.currentTime = 0;
+      await playback.element.play();
+    }
   } catch {
     if (playback.finish === finish) fail();
   }
@@ -413,19 +431,20 @@ function clearScheduledMedia() {
 function releaseDisplayed(result) {
   if (!displayed) return;
   const playback = displayed;
-  const { element, objectUrl, source, endAt } = playback;
+  const { element, source, endAt } = playback;
   displayed = undefined;
   const completed = element.ended || (source === "schedule" ? Date.now() >= endAt : element instanceof HTMLImageElement);
   finishPlayback(playback, result ?? (completed ? "COMPLETED" : "INTERRUPTED"));
-  releaseMedia(element, objectUrl);
+  releaseMedia(playback);
   get("media-display").replaceChildren();
 }
 
-function releaseMedia(element, url) {
+function releaseMedia({ element, objectUrl, mjpeg }) {
+  if (mjpeg) return mjpeg.stop();
   if (element instanceof HTMLMediaElement) element.pause();
   element?.removeAttribute("src");
   if (element instanceof HTMLMediaElement) element.load();
-  URL.revokeObjectURL(url);
+  URL.revokeObjectURL(objectUrl);
 }
 
 function formatTime(value) {
