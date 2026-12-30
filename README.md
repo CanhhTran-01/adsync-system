@@ -246,9 +246,11 @@ The Windows launcher places two ESP32 viewers side by side on the primary screen
 | Position | Window title | Flash image under `.adsync-local` | Serial port | Log under `.adsync-local/run` |
 | --- | --- | --- | --- | --- |
 | Left | ESP32-S3 QEMU • esp32-qemu | `flash.bin` | 15555 | `Viewer.log` |
-| Right | Quầy ESP32 • live-2245-03 | `flash-quay-ve.bin` | 15565 | `DemoViewer.log` |
+| Right | Quầy ESP32 • live-2245-03 | `flash-quay-ve-sd.bin` + `quay-ve-sd.img` or `flash-quay-ve.bin` | 15565 | `DemoViewer.log` |
 
-Keep each device's flash image private and outside Maven's `target` directory. The images contain distinct credentials, schedules and cached media. Use a separately provisioned device for the second image. If it is absent, the launcher warns and opens only the main viewer. To change the labels after renaming devices, edit `$boards` in `scripts/adsync-local.ps1`.
+For the right-hand viewer the launcher uses the SD firmware when both SD files exist in `.adsync-local`. Otherwise it uses the original LittleFS image. Stop the launcher before switching files. Keep the original flash for rollback. The SD firmware uses the same device identity, while its FAT32 card stores the schedule, pending events and media cache. The demo card is 128 MiB. See [ESP32 media preparation](AdSync-Esp32/README.md#chuyển-đổi-video-mp4-sang-mjpeg) for encoding settings.
+
+Keep each device's flash and card images private and outside Maven's `target` directory. The images contain distinct credentials, schedules and cached media. Use a separately provisioned device for the second image. If it is absent, the launcher warns and opens only the main viewer. To change the labels after renaming devices, edit `$boards` in `scripts/adsync-local.ps1`.
 
 Run `start-adsync.bat` again to restore the window layout or restart a missing QEMU/viewer pair. The other device keeps playing. Press F11 in a viewer for full-screen playback and Escape to return. Run `stop-adsync.bat` to stop both pairs and the launcher-managed services. It preserves both flash images and Docker volumes.
 

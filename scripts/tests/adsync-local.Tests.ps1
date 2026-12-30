@@ -13,7 +13,26 @@ Describe 'Mạng QEMU của ESP32' {
         $apps.DemoQemu.Arguments | Should Match 'tcp:127\.0\.0\.1:15565,server=on'
         $apps.DemoViewer.Arguments | Should Match '--tcp 127\.0\.0\.1:15565'
         $apps.Qemu.Arguments | Should Match 'flash\.bin,if=mtd'
-        $apps.DemoQemu.Arguments | Should Match 'flash-quay-ve\.bin,if=mtd'
+        $apps.Qemu.Arguments | Should Not Match 'if=sd'
+        $apps.DemoQemu.Arguments | Should Match 'flash-quay-ve(-sd)?\.bin,if=mtd'
+        if ($boards[1].Card) {
+            $apps.DemoQemu.Arguments | Should Match 'flash-quay-ve-sd\.bin,if=mtd'
+            $apps.DemoQemu.Arguments | Should Match 'quay-ve-sd\.img,if=sd,format=raw'
+        } else {
+            $apps.DemoQemu.Arguments | Should Not Match 'if=sd'
+        }
+    }
+
+    It 'chỉ chọn firmware SD khi có đủ thẻ và ảnh flash của Quầy' {
+        $folder = New-Item -ItemType Directory -Path "$TestDrive\counter"
+        $old = Get-AdSyncCounterStorage $folder.FullName
+        $old.Flash | Should Match 'flash-quay-ve\.bin$'
+        New-Item -ItemType File -Path "$folder\flash-quay-ve-sd.bin" | Out-Null
+        (Get-AdSyncCounterStorage $folder.FullName).Flash | Should Be $old.Flash
+        New-Item -ItemType File -Path "$folder\quay-ve-sd.img" | Out-Null
+        $sd = Get-AdSyncCounterStorage $folder.FullName
+        $sd.Flash | Should Match 'flash-quay-ve-sd\.bin$'
+        $sd.Card | Should Match 'quay-ve-sd\.img$'
     }
 
     It 'xếp hai cửa sổ trong vùng làm việc, kể cả khi thanh tác vụ nằm bên trái' {

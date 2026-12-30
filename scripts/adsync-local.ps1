@@ -28,11 +28,22 @@ $apps = [ordered]@{
     }
 }
 
-# Mỗi ảnh flash giữ danh tính, lịch và cache riêng. Thứ tự cũng là vị trí từ trái sang phải.
+# Chỉ dùng bản SD của Quầy khi cả firmware riêng và thẻ ảo đã sẵn sàng.
+function Get-AdSyncCounterStorage([string]$Directory) {
+    $flash = Join-Path $Directory 'flash-quay-ve-sd.bin'
+    $card = Join-Path $Directory 'quay-ve-sd.img'
+    if ((Test-Path -LiteralPath $flash -PathType Leaf) -and (Test-Path -LiteralPath $card -PathType Leaf)) {
+        return @{ Flash = $flash; Card = $card }
+    }
+    return @{ Flash = Join-Path $Directory 'flash-quay-ve.bin'; Card = $null }
+}
+
+# Mỗi máy giữ danh tính, lịch và cache riêng. Thứ tự cũng là vị trí từ trái sang phải.
+$counter = Get-AdSyncCounterStorage $localDir
 $boards = @(
     @{ Qemu = 'Qemu'; Viewer = 'Viewer'; Port = 15555; Flash = "$localDir\flash.bin"
        Title = 'ESP32-S3 QEMU • esp32-qemu' }
-    @{ Qemu = 'DemoQemu'; Viewer = 'DemoViewer'; Port = 15565; Flash = "$localDir\flash-quay-ve.bin"
+    @{ Qemu = 'DemoQemu'; Viewer = 'DemoViewer'; Port = 15565; Flash = $counter.Flash; Card = $counter.Card
        Title = 'Quầy ESP32 • live-2245-03' }
 )
 foreach ($board in $boards) {
@@ -41,6 +52,9 @@ foreach ($board in $boards) {
         Exe = "$localDir\qemu\bin\qemu-system-xtensa.exe"; Port = $board.Port; Dir = $root
         Arguments = "-display none -monitor none -serial tcp:$endpoint,server=on,wait=on,nodelay=on " +
             "-machine esp32s3 -m 8M -nic user,model=open_eth -drive `"file=$($board.Flash),if=mtd,format=raw`""
+    }
+    if ($board.Card) {
+        $apps[$board.Qemu].Arguments += " -drive `"file=$($board.Card),if=sd,format=raw`""
     }
     $apps[$board.Viewer] = @{
         Exe = "$localDir\python\python.exe"; Dir = $root; Title = $board.Title
