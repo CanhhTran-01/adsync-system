@@ -25,6 +25,7 @@ import com.adsync.identity.domain.UserAccount.Role;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
@@ -421,6 +422,35 @@ class DeviceServiceTest {
     when(devices.list(page)).thenReturn(results);
 
     assertThat(service.list(admin, page)).isSameAs(results);
+  }
+
+  @Test
+  void looksUpDistinctOperatorsOnceForTheAdminPage() {
+    UUID other = UUID.randomUUID();
+    var page =
+        List.of(
+            deviceAssignedTo(user.id(), MqttProvisioningStatus.PENDING),
+            deviceAssignedTo(null, MqttProvisioningStatus.NOT_REQUESTED),
+            deviceAssignedTo(user.id(), MqttProvisioningStatus.PROVISIONED),
+            deviceAssignedTo(other, MqttProvisioningStatus.PROVISIONED));
+    var ids = List.of(user.id(), other);
+    var names = Map.of(user.id(), "Nguyễn Minh An", other, "Trần Hà");
+    when(identity.findDisplayNames(ids)).thenReturn(names);
+
+    assertThat(service.operatorNames(admin, page)).isEqualTo(names);
+    verify(identity).findDisplayNames(ids);
+    verifyNoMoreInteractions(identity);
+  }
+
+  @Test
+  void skipsOperatorLookupForUsersAndPagesWithoutAssignments() {
+    var assigned = deviceAssignedTo(user.id(), MqttProvisioningStatus.PENDING);
+    var unassigned = deviceAssignedTo(null, MqttProvisioningStatus.NOT_REQUESTED);
+
+    assertThat(service.operatorNames(user, List.of(assigned))).isEmpty();
+    assertThat(service.operatorNames(admin, List.of(unassigned))).isEmpty();
+    assertThat(service.operatorNames(admin, List.of())).isEmpty();
+    verifyNoInteractions(identity);
   }
 
   @Test

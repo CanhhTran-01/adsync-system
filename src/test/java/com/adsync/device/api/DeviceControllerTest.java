@@ -25,6 +25,7 @@ import com.adsync.identity.domain.UserAccount.Role;
 import jakarta.validation.Validation;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -112,7 +113,29 @@ class DeviceControllerTest {
   }
 
   @Test
-  void omitsTheMqttProvisioningStatusInUserReadResponses() {
+  void includesOperatorNamesOnlyForResolvedAssignmentsInTheAdminList() {
+    var assigned = deviceWithProvisioningStatus(MqttProvisioningStatus.PROVISIONED);
+    var unassigned = deviceWithOperator(null, MqttProvisioningStatus.NOT_REQUESTED);
+    var missingName = deviceWithOperator(UUID.randomUUID(), MqttProvisioningStatus.PENDING);
+    var page = List.of(assigned, unassigned, missingName);
+    when(devices.list(eq(admin), any())).thenReturn(new PageImpl<>(page));
+    when(devices.operatorNames(admin, page)).thenReturn(Map.of(user.id(), "Nguyễn Minh An"));
+    when(devices.get(admin, assigned.id())).thenReturn(assigned);
+
+    var items = json.valueToTree(controller.list(admin, 0, 20)).path("items");
+
+    assertThat(items.path(0).path("operatorDisplayName").asString()).isEqualTo("Nguyễn Minh An");
+    assertThat(items.path(0).path("operatorUserId").asString()).isEqualTo(user.id().toString());
+    assertThat(items.path(1).has("operatorDisplayName")).isFalse();
+    assertThat(items.path(2).has("operatorDisplayName")).isFalse();
+    assertThat(items.path(2).path("operatorUserId").asString())
+        .isEqualTo(missingName.operatorUserId().toString());
+    assertThat(json.valueToTree(controller.get(admin, assigned.id())).has("operatorDisplayName"))
+        .isFalse();
+  }
+
+  @Test
+  void omitsAdminFieldsInUserReadResponses() {
     Device device = deviceWithProvisioningStatus(MqttProvisioningStatus.FAILED);
     when(devices.list(eq(user), any())).thenReturn(new PageImpl<>(List.of(device)));
     when(devices.get(user, device.id())).thenReturn(device);
@@ -121,6 +144,8 @@ class DeviceControllerTest {
     var detail = json.valueToTree(controller.get(user, device.id()));
 
     assertThat(list.path("items").path(0).has("mqttProvisioningStatus")).isFalse();
+    assertThat(list.path("items").path(0).has("operatorDisplayName")).isFalse();
+    assertThat(detail.has("operatorDisplayName")).isFalse();
     assertThat(detail.has("mqttProvisioningStatus")).isFalse();
   }
 
@@ -167,12 +192,16 @@ class DeviceControllerTest {
   }
 
   private Device deviceWithProvisioningStatus(MqttProvisioningStatus status) {
+    return deviceWithOperator(user.id(), status);
+  }
+
+  private Device deviceWithOperator(UUID operatorId, MqttProvisioningStatus status) {
     Instant createdAt = Instant.parse("2026-12-15T00:00:00Z");
     return new Device(
         UUID.randomUUID(),
         "screen-01",
         "Lobby screen",
-        user.id(),
+        operatorId,
         new MqttProvisioning(
             status, status == MqttProvisioningStatus.PROVISIONED ? createdAt : null),
         null,

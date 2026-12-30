@@ -11,6 +11,8 @@ import com.adsync.identity.domain.UserAccount.Role;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -162,6 +164,16 @@ public class DeviceService {
     return user.role() == Role.ADMIN
         ? devices.list(page)
         : devices.listForOperator(user.id(), page);
+  }
+
+  public Map<UUID, String> operatorNames(CurrentUser user, List<Device> page) {
+    if (user.role() != Role.ADMIN) {
+      return Map.of();
+    }
+    // Chỉ tra cứu một lần cho các tài khoản được gán trên trang hiện tại.
+    var ids =
+        page.stream().map(Device::operatorUserId).filter(Objects::nonNull).distinct().toList();
+    return ids.isEmpty() ? Map.of() : identity.findDisplayNames(ids);
   }
 
   public Device get(CurrentUser user, UUID id) {

@@ -100,9 +100,15 @@ class DeviceController {
     var query = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
     var results = devices.list(user, query);
     Instant now = Instant.now();
-    boolean includeMqttProvisioning = user.role() == Role.ADMIN;
+    boolean isAdmin = user.role() == Role.ADMIN;
+    var operatorNames = devices.operatorNames(user, results.getContent());
     return DevicePage.from(
-        results.map(device -> deviceResponse(device, now, includeMqttProvisioning)));
+        results.map(
+            device -> {
+              UUID operatorId = device.operatorUserId();
+              String name = operatorId == null ? null : operatorNames.get(operatorId);
+              return deviceResponse(device, now, isAdmin, name);
+            }));
   }
 
   @GetMapping("/{deviceId}")
@@ -129,19 +135,24 @@ class DeviceController {
     return CommandResponse.from(playback.get(user, deviceId, commandId));
   }
 
+  private DeviceResponse deviceResponse(Device device, Instant now, boolean isAdmin) {
+    return deviceResponse(device, now, isAdmin, null);
+  }
+
   private DeviceResponse deviceResponse(
-      Device device, Instant now, boolean includeMqttProvisioning) {
+      Device device, Instant now, boolean isAdmin, String operatorDisplayName) {
     return new DeviceResponse(
         device.id(),
         device.code(),
         device.name(),
         device.operatorUserId(),
+        isAdmin ? operatorDisplayName : null,
         telemetry.status(device, now),
         device.lastSeenAt(),
         device.softwareVersion(),
         device.createdAt(),
         device.assignmentVersion(),
-        includeMqttProvisioning ? device.mqttProvisioning().status() : null);
+        isAdmin ? device.mqttProvisioning().status() : null);
   }
 
   record AddCatalogDevice(
@@ -168,6 +179,7 @@ class DeviceController {
       String deviceCode,
       String name,
       UUID operatorUserId,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String operatorDisplayName,
       Device.Status status,
       Instant lastSeenAt,
       String softwareVersion,

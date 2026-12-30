@@ -161,6 +161,8 @@ Every target must be assigned to the campaign owner. The campaign owner can targ
 
 `GET /devices` accepts `page` and `size`. An `ADMIN` sees the full catalog. A `USER` sees only devices assigned to their account.
 
+In the `ADMIN` list, each assigned device includes `operatorDisplayName` when the account has a display name. Use `operatorUserId` to determine whether a device is assigned even if its name is unavailable. Unassigned devices, `USER` responses and other device endpoints omit `operatorDisplayName`.
+
 For `ADMIN`, `GET /devices` and `GET /devices/{deviceId}` include `mqttProvisioningStatus`. `NOT_REQUESTED` means provisioning has not started, `PENDING` means the account is queued or being retried, `PROVISIONED` means the broker account is ready, and `FAILED` means provisioning stopped with a failure. `USER` responses omit this field.
 
 `POST /devices/catalog` accepts `deviceCode` and `name`. It creates an unassigned device with `status: OFFLINE`, then returns `201 Created` with `Location` pointing to the device. Device codes are normalized to lowercase. A code already in use returns `409 DEVICE_CODE_EXISTS`.
