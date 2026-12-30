@@ -80,23 +80,21 @@
 
 .ai-request {
   display: flex;
+  flex-direction: column;
   min-width: 0;
   width: fit-content;
   max-width: min(100%, 38rem);
   justify-self: end;
-  align-items: baseline;
-  gap: 8px;
-  padding: 7px 10px;
+  gap: 4px;
+  padding: 8px 12px;
   border: 1px solid var(--outline);
   border-radius: var(--radius-panel);
   background: var(--surface-muted);
   color: var(--primary);
-  text-align: start;
-  cursor: pointer;
+  line-height: 1.5;
 }
 
-.ai-request strong { flex: none; font-size: 0.75rem; }
-.ai-request span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-request strong { font-size: 0.75rem; }
 .ai-full-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .ai-result-details { display: grid; gap: 10px; }
 .ai-detail-table { max-height: 22rem; overflow: auto; }

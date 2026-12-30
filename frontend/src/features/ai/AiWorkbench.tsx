@@ -99,11 +99,8 @@ function AiSessionSkeleton() {
 }
 
 export function AiRequest({ text, label }: { text: string; label: string }) {
-  const [open, setOpen] = useState(false);
-  return <>
-    <button className="ai-request" type="button" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-      <strong>{label}</strong><span>{text}</span>
-    </button>
-    {open && <Dialog title={label} onDismiss={() => setOpen(false)}><p className="ai-full-text">{text}</p></Dialog>}
-  </>;
+  return <div className="ai-request">
+    <strong>{label}</strong>
+    <span className="ai-full-text">{text}</span>
+  </div>;
 }
