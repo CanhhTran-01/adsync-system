@@ -8,6 +8,7 @@ target/
 src/main/resources/application-dev.yaml
 src/main/resources/application-prod.yaml
 .env
+/.adsync-local/
 
 ### Frontend build output ###
 src/main/resources/static/

@@ -1,6 +1,7 @@
 ﻿param([Parameter(Mandatory)][ValidateSet('Start', 'StartBackend', 'Stop')][string]$Action)
 
 . "$PSScriptRoot\adsync-api.ps1"
+. "$PSScriptRoot\adsync-viewers.ps1"
 $root = Split-Path -Parent $PSScriptRoot
 $localDir = Join-Path $root '.adsync-local'
 $logs = Join-Path $localDir 'run'
@@ -25,14 +26,25 @@ $apps = [ordered]@{
         Exe = 'node.exe'; Port = 5180; Dir = "$root\frontend"
         Arguments = "`"$root\frontend\node_modules\vite\bin\vite.js`" --host 127.0.0.1 --port 5180 --strictPort"
     }
-    Qemu = @{
-        Exe = "$localDir\qemu\bin\qemu-system-xtensa.exe"; Port = 15555; Dir = $root
-        Arguments = '-display none -monitor none -serial tcp:127.0.0.1:15555,server=on,wait=on,nodelay=on ' +
-            "-machine esp32s3 -m 8M -nic user,model=open_eth -drive `"file=$localDir\flash.bin,if=mtd,format=raw`""
+}
+
+# Mỗi ảnh flash giữ danh tính, lịch và cache riêng. Thứ tự cũng là vị trí từ trái sang phải.
+$boards = @(
+    @{ Qemu = 'Qemu'; Viewer = 'Viewer'; Port = 15555; Flash = "$localDir\flash.bin"
+       Title = 'ESP32-S3 QEMU • esp32-qemu' }
+    @{ Qemu = 'DemoQemu'; Viewer = 'DemoViewer'; Port = 15565; Flash = "$localDir\flash-quay-ve.bin"
+       Title = 'Quầy ESP32 • live-2245-03' }
+)
+foreach ($board in $boards) {
+    $endpoint = "127.0.0.1:$($board.Port)"
+    $apps[$board.Qemu] = @{
+        Exe = "$localDir\qemu\bin\qemu-system-xtensa.exe"; Port = $board.Port; Dir = $root
+        Arguments = "-display none -monitor none -serial tcp:$endpoint,server=on,wait=on,nodelay=on " +
+            "-machine esp32s3 -m 8M -nic user,model=open_eth -drive `"file=$($board.Flash),if=mtd,format=raw`""
     }
-    Viewer = @{
-        Exe = "$localDir\python\python.exe"; Dir = $root
-        Arguments = "-B -u `"$root\AdSync-Esp32\tools\qemu_viewer.py`" --tcp 127.0.0.1:15555"
+    $apps[$board.Viewer] = @{
+        Exe = "$localDir\python\python.exe"; Dir = $root; Title = $board.Title
+        Arguments = "-B -u `"$root\AdSync-Esp32\tools\qemu_viewer.py`" --tcp $endpoint"
     }
 }
 
@@ -60,7 +72,7 @@ function Stop-AdSyncProcess($Name) {
     if (!$process.WaitForExit(5000)) { throw "Không dừng được $Name." }
 }
 
-function Start-AdSyncProcess($Name) {
+function Start-AdSyncProcess($Name, $Bounds) {
     $app = $apps[$Name]
     $process = Get-AdSyncProcess $Name
     if (!$process) {
@@ -76,9 +88,14 @@ function Start-AdSyncProcess($Name) {
     $deadline = (Get-Date).AddSeconds(75)
     while (!$process.HasExited -and (Get-Date) -lt $deadline) {
         # Không thử kết nối vào cổng serial vì QEMU chỉ chờ một Viewer.
-        if ($Name -eq 'Viewer') {
-            $lastStatus = Select-String -LiteralPath "$logs\Viewer.log" -SimpleMatch '[status]' | Select-Object -Last 1
-            $ready = $lastStatus.Line -match '\[status\] Online'
+        if ($app.Title) {
+            $process.Refresh()
+            if ($Bounds -and $process.MainWindowHandle -ne [IntPtr]::Zero) {
+                Set-AdSyncViewerWindow $process.MainWindowHandle $app.Title $Bounds
+                $Bounds = $null
+            }
+            $lastStatus = Select-String -LiteralPath "$logs\$Name.log" -SimpleMatch '[status]' | Select-Object -Last 1
+            $ready = !$Bounds -and $lastStatus.Line -match '\[status\] Online'
         } else {
             $ready = Get-NetTCPConnection -State Listen -LocalPort $app.Port -OwningProcess $process.Id -ErrorAction SilentlyContinue
         }
@@ -159,9 +176,39 @@ function Start-AdSyncBackend {
     }
 }
 
+function Start-AdSyncEmulators {
+    $enabled = @($boards[0])
+    if (Test-Path -LiteralPath $boards[1].Flash -PathType Leaf) { $enabled += $boards[1] }
+    else { Write-Warning "Thiếu $($boards[1].Flash). Chỉ bật ESP32 chính." }
+    $windows = @(Get-AdSyncViewerLayout $enabled.Count)
+    $failures = @()
+    for ($i = 0; $i -lt $enabled.Count; $i++) {
+        $board = $enabled[$i]
+        try {
+            # Chỉ nối lại cặp bị thiếu. Lỗi một máy vẫn cho phép bật máy còn lại.
+            if (!(Get-AdSyncProcess $board.Qemu) -or !(Get-AdSyncProcess $board.Viewer)) {
+                Stop-AdSyncProcess $board.Viewer
+                Stop-AdSyncProcess $board.Qemu
+            }
+            Start-AdSyncProcess $board.Qemu
+            Start-AdSyncProcess $board.Viewer $windows[$i]
+        } catch {
+            $failures += "$($board.Title) - $($_.Exception.Message)"
+        }
+    }
+    if ($failures) { throw ($failures -join [Environment]::NewLine) }
+}
+
+function Stop-AdSyncEmulators {
+    foreach ($board in $boards) {
+        Stop-AdSyncProcess $board.Viewer
+        Stop-AdSyncProcess $board.Qemu
+    }
+}
+
 function Start-AdSync {
     foreach ($file in @('frontend\node_modules\vite\bin\vite.js', 'React-Native-Nhung\dist\index.html',
-        'AdSync-Esp32\tools\qemu_viewer.py', $apps.Qemu.Exe, $apps.Viewer.Exe, "$localDir\flash.bin",
+        'AdSync-Esp32\tools\qemu_viewer.py', $apps.Qemu.Exe, $apps.Viewer.Exe, $boards[0].Flash,
         "$localDir\ffmpeg\ffmpeg.exe", "$localDir\ffmpeg\ffprobe.exe")) {
         if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw "Thiếu $file. Xem .adsync-local\CHAY-LAI.md." }
     }
@@ -170,19 +217,14 @@ function Start-AdSync {
     Start-AdSyncProcess Expo
     Start-AdSyncProcess Dashboard
 
-    # Nếu người dùng đóng một cửa sổ, khởi động lại cả cặp để nối lại serial và MQTT.
-    if (!(Get-AdSyncProcess Qemu) -or !(Get-AdSyncProcess Viewer)) {
-        Stop-AdSyncProcess Viewer
-        Stop-AdSyncProcess Qemu
-    }
-    Start-AdSyncProcess Qemu
-    Start-AdSyncProcess Viewer
+    Start-AdSyncEmulators
     Write-Host 'React Native    http://127.0.0.1:8081/'
     Write-Host 'Thiết bị        http://127.0.0.1:5180/#thiet-bi'
 }
 
 function Stop-AdSync {
-    foreach ($name in 'Viewer', 'Qemu', 'Dashboard', 'Expo', 'Backend') {
+    Stop-AdSyncEmulators
+    foreach ($name in 'Dashboard', 'Expo', 'Backend') {
         Stop-AdSyncProcess $name
     }
     # Desktop có thể đang quản lý JVM riêng và vẫn cần các volume Docker.

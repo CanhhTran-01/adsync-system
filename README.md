@@ -241,6 +241,17 @@ On the machine that runs the app:
 
 For a combined Windows demo, run `start-adsync.bat` first and wait for the backend to start. Both Windows launchers serve `frontend/dist` on port 8083 alongside the API and Simulator, building the UI if missing. Rebuild it after frontend changes. Electron reuses that backend. If Electron starts first, the launchers reuse its API and leave Docker running when you stop the dashboard. Keep the app that started the backend open until the other clients are finished. A standalone development JVM without the packaged UI must be stopped before opening Electron.
 
+The Windows launcher places two ESP32 viewers side by side on the primary screen. Each window title shows its configured device name and code. The launcher uses a different local flash image and serial port for each board.
+
+| Position | Window title | Flash image under `.adsync-local` | Serial port | Log under `.adsync-local/run` |
+| --- | --- | --- | --- | --- |
+| Left | ESP32-S3 QEMU • esp32-qemu | `flash.bin` | 15555 | `Viewer.log` |
+| Right | Quầy ESP32 • live-2245-03 | `flash-quay-ve.bin` | 15565 | `DemoViewer.log` |
+
+Keep each device's flash image private and outside Maven's `target` directory. The images contain distinct credentials, schedules and cached media. Use a separately provisioned device for the second image. If it is absent, the launcher warns and opens only the main viewer. To change the labels after renaming devices, edit `$boards` in `scripts/adsync-local.ps1`.
+
+Run `start-adsync.bat` again to restore the window layout or restart a missing QEMU/viewer pair. The other device keeps playing. Press F11 in a viewer for full-screen playback and Escape to return. Run `stop-adsync.bat` to stop both pairs and the launcher-managed services. It preserves both flash images and Docker volumes.
+
 The app uses the `adsync-system` Docker Compose project by default. Set `COMPOSE_PROJECT_NAME` in its `.env` to match an existing installation that uses a different project name. Closing the app stops the backend it started and leaves Compose services and data available. Startup diagnostics are in `%APPDATA%\Adsync\launcher.log`. Set `ADSYNC_DESKTOP_HOME` before opening the executable to use a different configuration and log directory.
 
 ## Run the frontend

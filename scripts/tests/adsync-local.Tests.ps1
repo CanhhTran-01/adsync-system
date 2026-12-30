@@ -6,6 +6,74 @@ Describe 'Mạng QEMU của ESP32' {
         $apps.Qemu.Arguments | Should Match '-serial tcp:127\.0\.0\.1:15555,server=on,wait=on,nodelay=on'
         $apps.Viewer.Arguments | Should Match '--tcp 127\.0\.0\.1:15555'
     }
+
+    It 'ghép từng Viewer với đúng cổng, tiêu đề và ảnh flash riêng' {
+        $apps.Viewer.Title | Should Be 'ESP32-S3 QEMU • esp32-qemu'
+        $apps.DemoViewer.Title | Should Be 'Quầy ESP32 • live-2245-03'
+        $apps.DemoQemu.Arguments | Should Match 'tcp:127\.0\.0\.1:15565,server=on'
+        $apps.DemoViewer.Arguments | Should Match '--tcp 127\.0\.0\.1:15565'
+        $apps.Qemu.Arguments | Should Match 'flash\.bin,if=mtd'
+        $apps.DemoQemu.Arguments | Should Match 'flash-quay-ve\.bin,if=mtd'
+    }
+
+    It 'xếp hai cửa sổ trong vùng làm việc, kể cả khi thanh tác vụ nằm bên trái' {
+        $area = @{ Left = 48; Top = 12; Width = 1231; Height = 496 }
+        $pair = @(Get-AdSyncViewerLayout 2 $area)
+        $pair.Count | Should Be 2
+        $pair[0].Top | Should Be $pair[1].Top
+        $pair[0].Left | Should BeGreaterThan $area.Left
+        ($pair[0].Left + $pair[0].Width) | Should BeLessThan $pair[1].Left
+        ($pair[1].Left + $pair[1].Width) | Should BeLessThan ($area.Left + $area.Width)
+        ($pair[1].Top + $pair[1].Height) | Should BeLessThan ($area.Top + $area.Height)
+    }
+}
+
+Describe 'Điều khiển hai máy ESP32 từ launcher' {
+    Mock Test-Path { $true } -ParameterFilter { $LiteralPath -eq $boards[1].Flash }
+    Mock Get-AdSyncViewerLayout { @{ Left = 10 }; @{ Left = 620 } }
+    Mock Get-AdSyncProcess { $null }
+    Mock Start-AdSyncProcess {}
+    Mock Stop-AdSyncProcess {}
+
+    It 'bật hai máy và đặt đúng Viewer theo thứ tự trái phải' {
+        Start-AdSyncEmulators
+        Assert-MockCalled Start-AdSyncProcess -Times 4 -Exactly -Scope It
+        Assert-MockCalled Start-AdSyncProcess -Scope It -ParameterFilter { $Name -eq 'Viewer' -and $Bounds.Left -eq 10 }
+        Assert-MockCalled Start-AdSyncProcess -Scope It -ParameterFilter { $Name -eq 'DemoViewer' -and $Bounds.Left -eq 620 }
+    }
+
+    Context 'Máy chính đang chạy' {
+        Mock Get-AdSyncProcess { $true } -ParameterFilter { $Name -ne 'DemoViewer' }
+        It 'chỉ khởi động lại máy thiếu Viewer' {
+            Start-AdSyncEmulators
+            Assert-MockCalled Stop-AdSyncProcess -Times 0 -Exactly -Scope It -ParameterFilter { $Name -in 'Qemu','Viewer' }
+            Assert-MockCalled Stop-AdSyncProcess -Times 1 -Exactly -Scope It -ParameterFilter { $Name -eq 'DemoQemu' }
+        }
+    }
+
+    Context 'Chưa có flash thứ hai' {
+        Mock Test-Path { $false } -ParameterFilter { $LiteralPath -eq $boards[1].Flash }
+        It 'vẫn chạy máy chính' {
+            Start-AdSyncEmulators
+            Assert-MockCalled Get-AdSyncViewerLayout -Scope It -ParameterFilter { $Count -eq 1 }
+            Assert-MockCalled Start-AdSyncProcess -Times 0 -Exactly -Scope It -ParameterFilter { $Name -like 'Demo*' }
+        }
+    }
+
+    Context 'Máy đầu gặp lỗi' {
+        Mock Start-AdSyncProcess { throw 'Cổng bận' } -ParameterFilter { $Name -eq 'Qemu' }
+        It 'vẫn bật Quầy ESP32 và báo đúng tên máy lỗi' {
+            { Start-AdSyncEmulators } | Should Throw 'esp32-qemu'
+            Assert-MockCalled Start-AdSyncProcess -Scope It -ParameterFilter { $Name -eq 'DemoViewer' }
+        }
+    }
+
+    It 'tắt cả hai cặp Viewer và QEMU' {
+        Stop-AdSyncEmulators
+        Assert-MockCalled Stop-AdSyncProcess -Times 4 -Exactly -Scope It
+        Assert-MockCalled Stop-AdSyncProcess -Scope It -ParameterFilter { $Name -eq 'DemoViewer' }
+        Assert-MockCalled Stop-AdSyncProcess -Scope It -ParameterFilter { $Name -eq 'DemoQemu' }
+    }
 }
 
 Describe 'Backend dùng chung của web, desktop và điện thoại' {
