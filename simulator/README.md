@@ -20,7 +20,9 @@ Simulator chạy trên trình duyệt và nhận lệnh MQTT `PLAY` và `PUBLISH
 2. Kiểm tra mục **Hoạt động** và trạng thái lệnh. Simulator gửi ACK `SUCCEEDED` sau khi xác minh SHA-256, lưu media và áp dụng lịch. Thiết bị giữ lịch trước đó nếu tải, xác minh hoặc lưu lịch mới thất bại.
 3. Giữ tab mở và ngắt kết nối mạng để thử offline. Simulator phát từ cache trong khung giờ của từng lượt. Khi mở lại trang và xác thực thiết bị thành công, Simulator đọc lịch đã lưu và thử phát có tiếng theo mặc định.
 
-Mỗi thiết bị có một thư mục OPFS riêng cho lịch đang áp dụng và media đã xác minh. URL tải tạm thời chỉ dùng trong quá trình nhận lịch. Lệnh `PLAY` thủ công vẫn tải media trực tiếp và có thể chạy đến khi lượt phát theo lịch tiếp theo bắt đầu.
+Mỗi thiết bị có một thư mục OPFS riêng cho lịch đang áp dụng và media đã xác minh. URL tải tạm thời chỉ dùng trong quá trình nhận lịch.
+
+Khi nhận lệnh `PLAY` thủ công, Simulator tải và kiểm tra video một lần rồi tự phát lại từ đầu sau mỗi lượt. Âm lượng và trạng thái tắt tiếng được giữ nguyên. Mỗi lượt có `eventId` riêng và dùng chung lệnh ban đầu. Ảnh vẫn hiển thị cố định. Nội dung thủ công nhường chỗ cho lệnh phát khác hoặc lượt theo lịch tiếp theo và dừng khi bạn ngắt kết nối. Nếu phát lại gặp lỗi, Simulator ghi `FAILED` và dừng lặp. Video theo lịch chỉ phát một lần trong khung giờ của từng mục.
 
 Khi admin bỏ gán, Simulator dừng nội dung cũ sau lần kiểm tra AdSync kế tiếp và hiện **Đang chờ gán thiết bị**. Khi admin gán lại, Simulator dùng token đang lưu và chỉ khôi phục lịch của lần gán mới. Nếu Simulator đang offline, thay đổi có hiệu lực khi nó kết nối lại với AdSync.
 

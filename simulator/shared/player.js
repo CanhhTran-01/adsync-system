@@ -281,27 +281,50 @@ export async function render(active, media, signal, source = "manual") {
 function showPlayback(active, media, element, objectUrl, source) {
   releaseDisplayed();
   get("media-display").replaceChildren(element);
-  const finish = active.playbackEvents.start(media);
-  displayed = { element, objectUrl, source, endAt: media.endAt, finish };
+  const repeat = source === "manual" && media.mediaType === "VIDEO";
+  const playback = { element, objectUrl, source, endAt: media.endAt, finish: active.playbackEvents.start(media) };
+  displayed = playback;
   get("screen-empty").hidden = true;
   get("playing-media").textContent = media.mediaId;
-  const label = { VIDEO: "Đang phát video", IMAGE: "Đang hiển thị ảnh", AUDIO: "Đang phát âm thanh" }[media.mediaType];
+  const label = repeat ? "Đang phát lặp video"
+    : { VIDEO: "Đang phát video", IMAGE: "Đang hiển thị ảnh", AUDIO: "Đang phát âm thanh" }[media.mediaType];
   get("playback-state").textContent = label;
   logEvent(source === "schedule" ? `${label} theo lịch · Từ cache.` : `${label} · SHA-256 hợp lệ.`);
-  if (element instanceof HTMLMediaElement) {
-    rememberPlaybackAudio(element);
-    element.addEventListener("ended", () => {
-      if (displayed?.element !== element) return;
-      finish("COMPLETED");
-      get("playback-state").textContent = media.mediaType === "VIDEO" ? "Đã phát hết video" : "Đã phát hết âm thanh";
-    }, { once: true });
-  }
-  element.addEventListener("error", () => {
-    if (displayed?.element !== element) return;
-    finish("FAILED");
+  const fail = () => {
+    if (displayed !== playback || !playback.finish) return;
+    finishPlayback(playback, "FAILED");
     get("playback-state").textContent = "Phát media thất bại";
     logEvent("Media đang phát gặp lỗi.");
-  }, { once: true });
+  };
+  element.addEventListener("error", fail, { once: true });
+  if (element instanceof HTMLMediaElement) {
+    rememberPlaybackAudio(element);
+    // Thuộc tính loop bỏ qua sự kiện ended, nên tự phát lại để ghi riêng từng lượt.
+    element.addEventListener("ended", () => {
+      if (displayed !== playback || !playback.finish) return;
+      finishPlayback(playback, "COMPLETED");
+      if (repeat) {
+        void replayVideo(playback, active.playbackEvents.start(media), fail);
+        return;
+      }
+      get("playback-state").textContent = media.mediaType === "VIDEO" ? "Đã phát hết video" : "Đã phát hết âm thanh";
+    });
+  }
+}
+
+async function replayVideo(playback, finish, fail) {
+  playback.finish = finish;
+  try {
+    playback.element.currentTime = 0;
+    await playback.element.play();
+  } catch {
+    if (playback.finish === finish) fail();
+  }
+}
+
+function finishPlayback(playback, result) {
+  playback.finish?.(result);
+  playback.finish = undefined;
 }
 
 function rememberPlaybackAudio(element) {
@@ -389,10 +412,11 @@ function clearScheduledMedia() {
 
 function releaseDisplayed(result) {
   if (!displayed) return;
-  const { element, objectUrl, source, endAt, finish } = displayed;
+  const playback = displayed;
+  const { element, objectUrl, source, endAt } = playback;
   displayed = undefined;
   const completed = element.ended || (source === "schedule" ? Date.now() >= endAt : element instanceof HTMLImageElement);
-  finish(result ?? (completed ? "COMPLETED" : "INTERRUPTED"));
+  finishPlayback(playback, result ?? (completed ? "COMPLETED" : "INTERRUPTED"));
   releaseMedia(element, objectUrl);
   get("media-display").replaceChildren();
 }
